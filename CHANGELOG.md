@@ -1,3 +1,7 @@
+## 1.0.2 (2026-12-21)
+
+- Favicon, beginschermicoon en app-iconen hebben een heel lichtpaarse achtergrond.
+
 ## 1.0.1 (2026-12-21)
 
 - Nieuw logo: schild met het rclone-logo in wit. Ook de app-iconen zijn bijgewerkt.
