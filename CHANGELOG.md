@@ -1,3 +1,7 @@
+## 1.0.1 (2026-12-21)
+
+- Nieuw logo: schild met het rclone-logo in wit. Ook de app-iconen zijn bijgewerkt.
+
 ## 1.0.0 (2026-12-21)
 
 - Shield is de opvolger van rclone web: nieuwe naam, nieuw logo en een volledig nieuw uiterlijk in de stijl van glassOS (glas, licht en donker, zijbalk).
