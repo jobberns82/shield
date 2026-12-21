@@ -1,3 +1,7 @@
+## 1.1.1 (2026-12-21)
+
+- Alle tekst iets groter en beter leesbaar: basis 15px, knoppen en regels 14px, kleine labels 12 tot 13px.
+
 ## 1.1.0 (2026-12-21)
 
 - Nieuwe indeling zoals Gate en Dock: geen zijbalk of balk, maar een kop met logo en een menu met tabbladen (Overzicht, Taken, Logboek, Remotes, Verkenner) boven de kolommen. Instellingen staan als tandwiel rechtsboven, de Auto/zon/maan-schakelaar en de versie rechtsonder. Op de telefoon zit alles achter een menuknop. Uitloggen staat nu in Instellingen.
