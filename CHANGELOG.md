@@ -2,6 +2,7 @@
 
 - Prullenbak, Eigenaar en rechten, Controleren, Melding en Inplannen staan standaard verborgen achter de knop Meer opties.
 - Inplannen: de dagen zijn nu vinkjes, zodat duidelijk is welke dag aan staat.
+- De knop Nieuwe taak staat nu bovenaan de pagina Taken, niet meer in de lijst met taken.
 
 ## 1.0.2 (2026-12-21)
 
