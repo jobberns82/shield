@@ -2,11 +2,8 @@
 # Shield: eerst rclone (intern), daarna de server.
 # rclone luistert alleen op 127.0.0.1 binnen de container, met een wachtwoord dat bij elke start
 # nieuw wordt gemaakt. Er hoeft geen poort open voor rclone zelf.
-# Inloggen op de pagina gaat met SHIELD_USER en SHIELD_PASS uit de compose.
+# Het account maak je bij de eerste keer openen in de app aan.
 set -e
-if [ -z "$SHIELD_USER" ] || [ -z "$SHIELD_PASS" ]; then
-  echo "SHIELD_USER en SHIELD_PASS moeten in de compose staan. Gestopt."; exit 1
-fi
 mkdir -p "$(dirname "$RCLONE_CONFIG")" "$DATA_MAP"
 [ -f "$RCLONE_CONFIG" ] || touch "$RCLONE_CONFIG"
 

@@ -3,7 +3,7 @@
  * Shield: eigen server voor rclone.
  *
  * - Serveert de pagina's uit public/ en de API onder /api/.
- * - Eigen inlogpagina (SHIELD_USER en SHIELD_PASS in de compose), sessie 30 dagen.
+ * - Eigen inlogpagina, account aanmaken bij de eerste keer, sessie 30 dagen.
  * - Praat met rclone (rclone rcd, alleen binnen de container bereikbaar).
  * - Alle veiligheid zit in sync.js; de pagina toont en vraagt alleen.
  * ============================================================= */
@@ -16,11 +16,8 @@ const VERSIE = '1.0.0';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',
-  gebruiker: process.env.SHIELD_USER || '',
-  wachtwoord: process.env.SHIELD_PASS || '',
   publiek: path.join(__dirname, 'public'),
 };
-if (!CFG.gebruiker || !CFG.wachtwoord) { console.error('SHIELD_USER en SHIELD_PASS moeten in de compose staan. Gestopt.'); process.exit(1); }
 fs.mkdirSync(CFG.data, { recursive: true });
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -50,8 +47,13 @@ try { GEHEIM = fs.readFileSync(geheimPad); } catch {
   GEHEIM = crypto.randomBytes(32);
   fs.writeFileSync(geheimPad, GEHEIM, { mode: 0o600 });
 }
-// sessies worden ongeldig als gebruikersnaam of wachtwoord in de compose verandert
-const SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(CFG.gebruiker + '\n' + CFG.wachtwoord).digest();
+// Het account wordt bij de eerste keer in de app aangemaakt en versleuteld (scrypt) bewaard.
+const accountPad = path.join(CFG.data, 'account.json');
+let account = null;
+try { account = JSON.parse(fs.readFileSync(accountPad, 'utf8')); } catch { account = null; }
+const hashVan = (ww, zout) => crypto.scryptSync(String(ww), Buffer.from(zout, 'hex'), 32).toString('hex');
+// sessies worden ongeldig als het wachtwoord verandert
+let SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(account ? account.hash : 'geen').digest();
 function maakSessie() {
   const data = `${Date.now() + SESSIE_DAGEN * 864e5}.${crypto.randomBytes(8).toString('hex')}`;
   return `${data}.${crypto.createHmac('sha256', SLEUTEL).update(data).digest('base64url')}`;
@@ -134,12 +136,13 @@ async function afhandelen(req, res) {
   const sleutel = req.method + ' ' + url.pathname;
   const isIn = ingelogd(req);
 
-  if (sleutel === 'GET /api/inloggen-versie') return stuurJson(res, 200, { app: VERSIE });   // openbaar: alleen het versienummer, voor onder het loginvenster
+  if (sleutel === 'GET /api/inloggen-versie') return stuurJson(res, 200, { app: VERSIE, registreren: !account });   // openbaar: alleen het versienummer, voor onder het loginvenster
   if (sleutel === 'POST /api/inloggen') {
     const ip = ipVan(req);
     if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
     const b = await leesJson(req);
-    const ok1 = gelijk(b.gebruiker || '', CFG.gebruiker), ok2 = gelijk(b.wachtwoord || '', CFG.wachtwoord);
+    if (!account) throw fout(409, 'Er is nog geen account. Maak er eerst een aan.');
+    const ok1 = gelijk(String(b.gebruiker || '').trim().toLowerCase(), account.gebruiker.toLowerCase()), ok2 = gelijk(hashVan(b.wachtwoord || '', account.zout), account.hash);
     if (!(ok1 && ok2)) {
       noteerFout(req); log('Mislukte inlogpoging vanaf', ip);
       await wacht(600);
@@ -149,6 +152,22 @@ async function afhandelen(req, res) {
     const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
     log('Ingelogd vanaf', ip);
+    return stuurJson(res, 200, { ok: true });
+  }
+  if (sleutel === 'POST /api/registreren') {
+    if (account) throw fout(409, 'Er is al een account.');
+    if (req.headers['x-sh'] !== '1') throw fout(403, 'Niet toegestaan');
+    const b = await leesJson(req);
+    const naam = String(b.gebruiker || '').trim();
+    if (naam.length < 2 || naam.length > 64) throw fout(400, 'Kies een gebruikersnaam van 2 tot 64 tekens.');
+    if (String(b.wachtwoord || '').length < 8) throw fout(400, 'Het wachtwoord moet minstens 8 tekens hebben.');
+    const zout = crypto.randomBytes(16).toString('hex');
+    account = { gebruiker: naam, zout, hash: hashVan(b.wachtwoord, zout) };
+    fs.writeFileSync(accountPad, JSON.stringify(account), { mode: 0o600 });
+    SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(account.hash).digest();
+    const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+    log('Account aangemaakt');
     return stuurJson(res, 200, { ok: true });
   }
   if (sleutel === 'POST /api/uitloggen') {

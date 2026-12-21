@@ -7,9 +7,9 @@ const stempel = d => { const x = new Date(Date.now() - d * 86400000), p = n => S
 const OUD = stempel(40), RECENT = stempel(1), OUDCLOUD = stempel(60);
 const files = {   // fs -> lijst van paden ('map/' = map)
   '/mnt/Data': ['Foto/', 'Foto/a.jpg', 'Foto/b.jpg', 'Docs/', 'Docs/x.txt'],
-  '/mnt/Backup': ['LeegMap/', 'Foto/', 'Foto/a.jpg', 'Oud/', 'Oud/weg1.txt', 'Oud/weg2.txt', '_shield-prullenbak/', `_shield-prullenbak/${OUD}/`, `_shield-prullenbak/${OUD}/f.txt`, `_shield-prullenbak/${RECENT}/`, `_shield-prullenbak/${RECENT}/g.txt`, '_shield-prullenbak/rommel/'],
+  '/mnt/Backup': ['LeegMap/', 'Foto/', 'Foto/a.jpg', 'Oud/', 'Oud/weg1.txt', 'Oud/weg2.txt', '_rclone-prullenbak/', `_rclone-prullenbak/${OUD}/`, `_rclone-prullenbak/${OUD}/f.txt`, `_rclone-prullenbak/${RECENT}/`, `_rclone-prullenbak/${RECENT}/g.txt`, '_rclone-prullenbak/rommel/'],
   '/mnt/Leeg': [],
-  'pcloud:': ['Foto/', 'Foto/a.jpg', '_shield-prullenbak/', `_shield-prullenbak/${OUDCLOUD}/`, `_shield-prullenbak/${OUDCLOUD}/h.txt`],
+  'pcloud:': ['Foto/', 'Foto/a.jpg', '_rclone-prullenbak/', `_rclone-prullenbak/${OUDCLOUD}/`, `_rclone-prullenbak/${OUDCLOUD}/h.txt`],
 };
 const remotes = { pcloud: { type: 'pcloud', token: 'GEHEIM-TOKEN' } };
 const jobs = {}; let n = 0;

@@ -21,7 +21,7 @@ jobs:
           for f in app/*.js app/public/index.js test/*.js; do node --check "$f"; done
           rm -rf /tmp/sh-data && mkdir -p /tmp/sh-data
           FAKE_PORT=5599 node test/fake-rclone.js &
-          RCLONE_INT_URL=http://127.0.0.1:5599 RCLONE_INT_USER=i RCLONE_INT_PASS=i SHIELD_USER=job SHIELD_PASS=geheim DATA_MAP=/tmp/sh-data PORT=5580 SH_TEST=1 node app/server.js &
+          RCLONE_INT_URL=http://127.0.0.1:5599 RCLONE_INT_USER=i RCLONE_INT_PASS=i DATA_MAP=/tmp/sh-data PORT=5580 SH_TEST=1 node app/server.js &
           sleep 2
           node test/api-test.js
       - name: Versie lezen

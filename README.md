@@ -15,7 +15,7 @@ Webinterface voor back-ups en synchronisatie naar lokale schijven en cloudopslag
 ## Installeren
 
 1. Zet `docker-compose.yml` op de server en pas inloggegevens en paden aan.
-2. Start de container. Inloggen met `SHIELD_USER` en `SHIELD_PASS`.
+2. Start de container. Inloggen met `het account dat je bij de eerste keer in de app aanmaakt.
 
 ## Lokale schijven
 

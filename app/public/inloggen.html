@@ -35,11 +35,12 @@
       <img class="logo" alt="" src="logo.svg" style="display:block;width:34px;height:34px">
       <h1>Shield</h1>
     </div>
-    <p class="hint" style="text-align:center">Log in om verder te gaan.</p>
+    <p class="hint" id="loginHint" style="text-align:center">Log in om verder te gaan.</p>
     <label for="gebruiker">Gebruikersnaam</label>
     <input type="text" id="gebruiker" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
     <label for="wachtwoord">Wachtwoord</label>
-    <input type="password" id="wachtwoord" autocomplete="current-password" required>
+    <input type="password" id="wachtwoord" autocomplete="current-password" required minlength="1">
+    <div id="herhaalVak" style="display:none"><label for="herhaal">Wachtwoord herhalen</label><input type="password" id="herhaal" autocomplete="new-password"></div>
     <button class="primary" type="submit" id="loginBtn">Inloggen</button>
     <div class="msg" id="loginMsg"></div>
   </form>
@@ -54,12 +55,21 @@ function zetThema(t) {
 }
 { let t = 'auto'; try { t = JSON.parse(localStorage.getItem('shield_thema')) || 'auto'; } catch (e) { /* niet beschikbaar */ } zetThema(t); }
 document.querySelectorAll('.thema button').forEach(b => b.addEventListener('click', () => zetThema(b.dataset.t)));
-fetch('api/inloggen-versie', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.app) $('loginVersie').textContent = 'Shield ' + d.app; }).catch(() => {});
+fetch('api/inloggen-versie', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.app) $('loginVersie').textContent = 'Shield ' + d.app; if (d && d.registreren) zetRegistreren(); }).catch(() => {});
+let registreren = false;
+function zetRegistreren() {
+  registreren = true;
+  $('loginHint').textContent = 'Maak een account aan om te beginnen.';
+  $('loginBtn').textContent = 'Account aanmaken';
+  $('herhaalVak').style.display = ''; $('herhaal').required = true;
+  $('wachtwoord').autocomplete = 'new-password'; $('wachtwoord').minLength = 8;
+}
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
+  if (registreren && $('wachtwoord').value !== $('herhaal').value) { $('loginMsg').className = 'msg bad'; $('loginMsg').textContent = 'De wachtwoorden komen niet overeen.'; return; }
   $('loginBtn').disabled = true; $('loginMsg').className = 'msg'; $('loginMsg').textContent = '';
   try {
-    const r = await fetch('api/inloggen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gebruiker: $('gebruiker').value, wachtwoord: $('wachtwoord').value }), credentials: 'same-origin' });
+    const r = await fetch(registreren ? 'api/registreren' : 'api/inloggen', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SH': '1' }, body: JSON.stringify({ gebruiker: $('gebruiker').value, wachtwoord: $('wachtwoord').value }), credentials: 'same-origin' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.fout || 'Inloggen is mislukt');
     location.href = location.pathname.endsWith('inloggen.html') ? './' : location.href;

@@ -16,7 +16,7 @@
  *    aan, na een goede dry run van precies deze taak, en stopt zonder
  *    iets te wijzigen zodra hij meer zou verwijderen dan de limiet;
  *  - prullenbak: wat op het doel verwijderd of overschreven wordt,
- *    gaat naar _shield-prullenbak/<datum_tijd>/ (--backup-dir);
+ *    gaat naar _rclone-prullenbak/<datum_tijd>/ (--backup-dir);
  *  - er loopt altijd maar één synctaak tegelijk.
  * ============================================================= */
 const fs = require('fs');
@@ -24,7 +24,7 @@ const fsp = fs.promises;
 const path = require('path');
 
 const KOPPELMAP = '/mnt';
-const PRULLENBAK = '_shield-prullenbak';
+const PRULLENBAK = '_rclone-prullenbak';
 const UITSLUITEN = [
   '.rclone-doel',
   '.DS_Store', '._*', 'Thumbs.db', 'desktop.ini',   // rommel van Mac en Windows
@@ -589,7 +589,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
     await logToevoegen({ taak: t.naam, soort: check ? 'check (gepland)' : t.modus === 'sync' ? 'sync (gepland)' : 'kopiëren (gepland)', status, van, naar, uitleg, bestanden: 0, bytes: 0, weg: 0, duur: 0, fouten: [], prullenbak: null });
     await wijzigTaken(l => { const x = l.find(y => y.id === t.id); if (x) x[check ? 'laatsteCheck' : 'laatst'] = { tijd: Date.now(), klaar: Date.now(), status }; }).catch(() => {});
   }
-  // automatisch opruimen: alleen mappen met een datumnaam in _shield-prullenbak, ouder dan het ingestelde aantal dagen (minstens 7)
+  // automatisch opruimen: alleen mappen met een datumnaam in _rclone-prullenbak, ouder dan het ingestelde aantal dagen (minstens 7)
   let laatsteOpruim = 0;
   async function autoOpruimen(nu, direct) {
     const dagen = leesInst().prullenbakDagen;
@@ -713,7 +713,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
   }
 
   /* ---------- prullenbak opruimen ---------- */
-  // Alleen mappen met een datumnaam (JJJJ-MM-DD_UUMM) in _shield-prullenbak van een schrijfbare locatie.
+  // Alleen mappen met een datumnaam (JJJJ-MM-DD_UUMM) in _rclone-prullenbak van een schrijfbare locatie.
   const STEMPEL = /^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)$/;
   const stempelTijd = n => { const m = STEMPEL.exec(n); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : null; };
   async function prullenbakLijst() {

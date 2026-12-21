@@ -11,8 +11,12 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   // inloggen
   let r0 = await fetch(B + '/api/sync/taken'); ok(r0.status === 401, 'API zonder inloggen geweigerd');
   r0 = await fetch(B + '/'); ok((await r0.text()).includes('id="loginForm"'), 'pagina zonder inloggen toont de inlogpagina');
+  r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12' }) }); ok(r0.status === 409, 'inloggen zonder account geweigerd');
+  r0 = await fetch(B + '/api/registreren', { method: 'POST', headers: { 'X-SH': '1' }, body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'kort' }) }); ok(r0.status === 400, 'te kort wachtwoord geweigerd');
+  r0 = await fetch(B + '/api/registreren', { method: 'POST', headers: { 'X-SH': '1' }, body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12' }) }); ok(r0.status === 200 && /sh_sessie=/.test(r0.headers.get('set-cookie') || ''), 'account aanmaken lukt en logt in');
+  r0 = await fetch(B + '/api/registreren', { method: 'POST', headers: { 'X-SH': '1' }, body: JSON.stringify({ gebruiker: 'x', wachtwoord: 'geheim12x' }) }); ok(r0.status === 409, 'tweede account geweigerd');
   r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'fout' }) }); ok(r0.status === 401, 'fout wachtwoord geweigerd');
-  r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim' }) }); ok(r0.status === 200, 'inloggen lukt');
+  r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12' }) }); ok(r0.status === 200, 'inloggen lukt');
   koek = r0.headers.get('set-cookie').split(';')[0];
   r0 = await fetch(B + '/', { headers: { Cookie: koek } }); ok((await r0.text()).includes('id="statusCard"'), 'ingelogd: hoofdpagina');
   await fake('reset');
@@ -26,7 +30,7 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   await fake('reset');
   r = await api('/api/sync/start', { soort: 'start', taak: t({ prullenbak: true }) }); ok(r.s === 200, 'kopieertaak start'); run = await klaar();
   ok(run.status === 'gelukt', 'kopiëren gelukt: ' + run.uitleg);
-  let st = await fake('starts'); ok(st.length === 1 && !st[0].sync && /^\/mnt\/Backup\/_shield-prullenbak\/\d{4}-\d\d-\d\d_\d{4}$/.test(st[0].config.BackupDir), 'BackupDir naar prullenbak: ' + st[0].config.BackupDir);
+  let st = await fake('starts'); ok(st.length === 1 && !st[0].sync && /^\/mnt\/Backup\/_rclone-prullenbak\/\d{4}-\d\d-\d\d_\d{4}$/.test(st[0].config.BackupDir), 'BackupDir naar prullenbak: ' + st[0].config.BackupDir);
   ok(st[0].config.MaxDelete === undefined, 'kopiëren heeft geen MaxDelete');
   // sync: eerst tellen, dan bevestigen
   await fake('reset');
@@ -167,7 +171,7 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   r = await api('/api/sync/prullenbak/terugzetten', { plek: '/mnt/Backup', map: '../Foto' }); ok(r.s === 400, 'terugzetten van buiten de prullenbak geweigerd');
   r = await api('/api/sync/prullenbak/terugzetten', { plek: '/mnt/Backup', map: '2001-01-01_0000' }); ok(r.s === 404, 'onbekende prullenbakmap geweigerd');
   r = await api('/api/sync/prullenbak/terugzetten', { plek: '/mnt/Backup', map }); ok(r.s === 200, 'terugzetten start'); run = await klaar();
-  st = await fake('starts'); ok(run.status === 'gelukt' && /teruggezet/.test(run.uitleg) && st.length === 1 && !st[0].sync && st[0].config.IgnoreExisting === true && st[0].srcFs === '/mnt/Backup/_shield-prullenbak/' + map && st[0].dstFs === '/mnt/Backup', 'terugzetten: kopie naar de oude plek zonder overschrijven');
+  st = await fake('starts'); ok(run.status === 'gelukt' && /teruggezet/.test(run.uitleg) && st.length === 1 && !st[0].sync && st[0].config.IgnoreExisting === true && st[0].srcFs === '/mnt/Backup/_rclone-prullenbak/' + map && st[0].dstFs === '/mnt/Backup', 'terugzetten: kopie naar de oude plek zonder overschrijven');
   // geplande check: geen dry run nodig, wijzigt niets, meldt verschillen
   const checkPlan = { ...dagelijks, tijd: '04:00', actie: 'check' };
   for (const x of (await api('/api/sync/taken')).d.taken) await api('/api/sync/taak/weg', { id: x.id });

@@ -2,7 +2,7 @@
  * De pagina toont en vraagt alleen. Alle veiligheid (controles, dry run vooraf, bevestiging,
  * prullenbak, planning) zit in de server (app/sync.js); die kan hier niet worden omzeild. */
 const STANDAARD = { transfers: 4, checkers: 8, maxWeg: 50 };
-const PRULLENBAK = '_shield-prullenbak';
+const PRULLENBAK = '_rclone-prullenbak';
 const DAGNAMEN = { 1: 'ma', 2: 'di', 3: 'wo', 4: 'do', 5: 'vr', 6: 'za', 0: 'zo' };
 const DAGVOLGORDE = [1, 2, 3, 4, 5, 6, 0];
 const TITEL = 'Shield';
