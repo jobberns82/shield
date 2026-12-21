@@ -1,3 +1,8 @@
+## 1.0.3 (2026-12-21)
+
+- Prullenbak, Eigenaar en rechten, Controleren, Melding en Inplannen staan standaard verborgen achter de knop Meer opties.
+- Inplannen: de dagen zijn nu vinkjes, zodat duidelijk is welke dag aan staat.
+
 ## 1.0.2 (2026-12-21)
 
 - Favicon, beginschermicoon en app-iconen hebben een heel lichtpaarse achtergrond.

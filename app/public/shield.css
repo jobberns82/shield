@@ -140,3 +140,5 @@ label.lbl { font-size: 12px; margin: 10px 0 4px; color: var(--soft); }
 .top { margin: 0 0 4px; }
 .top .titel { margin-bottom: 0; }
 #instellingen .instblok:first-of-type { border-top: none; padding-top: 0; margin-top: 4px; }
+.dagenrij { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
+.dagenrij .vinkje span { color: var(--text); }

@@ -155,6 +155,8 @@
       <b>Checkers</b>: aantal bestanden dat tegelijk wordt vergeleken.<br><br>
       Standaard 4 en 8. Hoger is sneller, maar belast server en verbinding zwaarder.
     </div>
+    <button type="button" class="small" id="optiesBtn" aria-expanded="false" style="margin-top:14px">Meer opties</button>
+    <div id="meerOpties" style="display:none">
     <div class="lblrij vinkrij">
       <label class="vinkje"><input type="checkbox" id="prullenbak" checked> <strong>Prullenbak</strong></label>
       <button type="button" class="infoknop" data-info="uPrullenbak" aria-label="Uitleg: prullenbak" aria-expanded="false">i</button>
@@ -205,13 +207,12 @@
           <button type="button" data-a="check">Alleen check</button>
         </div>
         <label class="lbl" style="margin-top:12px">Dagen</label>
-        <div class="seg dagen" id="planDagen">
-          <button type="button" data-d="1">ma</button><button type="button" data-d="2">di</button><button type="button" data-d="3">wo</button><button type="button" data-d="4">do</button><button type="button" data-d="5">vr</button><button type="button" data-d="6">za</button><button type="button" data-d="0">zo</button>
-        </div>
+        <div class="dagenrij" id="planDagen"><label class="vinkje"><input type="checkbox" data-d="1"> <span>ma</span></label><label class="vinkje"><input type="checkbox" data-d="2"> <span>di</span></label><label class="vinkje"><input type="checkbox" data-d="3"> <span>wo</span></label><label class="vinkje"><input type="checkbox" data-d="4"> <span>do</span></label><label class="vinkje"><input type="checkbox" data-d="5"> <span>vr</span></label><label class="vinkje"><input type="checkbox" data-d="6"> <span>za</span></label><label class="vinkje"><input type="checkbox" data-d="0"> <span>zo</span></label></div>
         <label class="lbl" style="margin-top:12px">Tijd</label>
         <input type="time" id="planTijd" value="03:00">
         <p class="hint" id="planHint"></p>
       </div>
+    </div>
     </div>
     <div class="uitleg" id="maxWegUitleg">
       <b>Max. verwijderen</b> beperkt het aantal bestanden dat een sync op het doel mag verwijderen. Bij overschrijding vraagt een handmatige Start om extra bevestiging met het exacte aantal; een geplande sync stopt. (rclone <code>--max-delete</code>)

@@ -247,8 +247,9 @@ function zetModus(m) {
   if (m === 'copy') { u.className = 'hint'; u.textContent = 'Verwijdert nooit iets op het doel.'; }
   else { u.className = 'hint warn'; u.textContent = 'Let op: verwijdert bestanden op het doel die niet in de bron staan. Handmatig vraagt dit om bevestiging; een geplande sync draait zonder bevestiging, binnen de limiet.'; }
 }
+function zetOpties(open) { $('meerOpties').style.display = open ? '' : 'none'; $('optiesBtn').textContent = open ? 'Minder opties' : 'Meer opties'; $('optiesBtn').setAttribute('aria-expanded', String(open)); }
 function planUitFormulier() {
-  const dagen = [...document.querySelectorAll('#planDagen button.on')].map(b => Number(b.dataset.d));
+  const dagen = [...document.querySelectorAll('#planDagen input:checked')].map(b => Number(b.dataset.d));
   return { aan: $('planAan').checked, tijd: $('planTijd').value || '03:00', dagen, actie: planActie };
 }
 let planActie = 'start';
@@ -271,7 +272,7 @@ function zetPlanFormulier(plan) {
   $('planDetail').style.display = plan.aan === true ? '' : 'none';
   $('planTijd').value = plan.tijd || '03:00';
   const dagen = Array.isArray(plan.dagen) && plan.dagen.length ? plan.dagen : [0, 1, 2, 3, 4, 5, 6];
-  document.querySelectorAll('#planDagen button').forEach(b => b.classList.toggle('on', dagen.includes(Number(b.dataset.d))));
+  document.querySelectorAll('#planDagen input').forEach(b => { b.checked = dagen.includes(Number(b.dataset.d)); });
   zetPlanActie(plan.actie);
   planHint();
 }
@@ -534,7 +535,7 @@ function taakUitFormulier() {
 }
 function openFormulier(handmatig) { formHandmatigOpen = !!handmatig; $('formCard').style.display = ''; $('formInhoud').style.display = ''; }
 function sluitFormulier() {
-  bewerkId = null; formHandmatigOpen = false; $('metadata').checked = true;
+  bewerkId = null; formHandmatigOpen = false; $('metadata').checked = true; zetOpties(false);
   $('formTitel').textContent = 'Nieuwe taak'; $('opslaanBtn').textContent = 'Opslaan'; $('annuleerBtn').style.display = 'none';
   bericht($('formMsg'), '');
   $('formInhoud').style.display = 'none'; $('formCard').style.display = 'none';
@@ -858,7 +859,8 @@ async function init() {
   $('maxWeg').addEventListener('input', planHint);
   document.querySelectorAll('[data-stap="maxWeg"]').forEach(b => b.addEventListener('click', planHint));
   $('planTijd').addEventListener('input', planHint);
-  document.querySelectorAll('#planDagen button').forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); planHint(); }));
+  document.querySelectorAll('#planDagen input').forEach(b => b.addEventListener('change', planHint));
+  $('optiesBtn').addEventListener('click', () => zetOpties($('meerOpties').style.display === 'none'));
   $('testBtn').addEventListener('click', () => startRun('proef', taakUitFormulier()));
   $('checkBtn').addEventListener('click', () => startRun('check', taakUitFormulier()));
   $('startBtn').addEventListener('click', () => startRun('start', taakUitFormulier()));
@@ -866,7 +868,7 @@ async function init() {
   $('nieuwBtn').addEventListener('click', () => {
     bewerkId = null; openFormulier(true);
     $('formTitel').textContent = 'Nieuwe taak'; $('opslaanBtn').textContent = 'Opslaan'; $('annuleerBtn').style.display = 'none';
-    $('taakNaam').value = ''; $('meldGelukt').checked = false; zetPlanFormulier(null);
+    $('taakNaam').value = ''; $('meldGelukt').checked = false; zetPlanFormulier(null); zetOpties(false);
     bericht($('takenMsg'), '');
     $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
