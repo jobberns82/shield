@@ -39,7 +39,7 @@ html body {
   radial-gradient(620px 480px at 55% 96%, var(--blob3), transparent 70%), var(--base); }
 
 /* indeling: kop met menu boven de kolommen, zoals Gate en Dock */
-.shell { display: block; min-height: 100vh; max-width: 1200px; margin: 0 auto; padding: 14px 16px 24px; }
+.shell { display: flex; flex-direction: column; min-height: 100vh; max-width: 1200px; margin: 0 auto; padding: 14px 16px 24px; }
 .skop { position: relative; display: flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 14px; }
 .skop .stitel { display: flex; align-items: center; gap: 12px; margin-right: 6px; color: var(--text); text-decoration: none; }
 .skop .stitel img { width: 44px; height: 44px; margin-left: -7px; }
@@ -56,6 +56,7 @@ html body {
 .tandwiel { display: none; }
 .menuknop { flex-direction: column; justify-content: center; gap: 4px; }
 .menuknop i { width: 16px; height: 2px; border-radius: 2px; background: currentColor; display: block; }
+.shell > main { flex: 1; }
 .voet { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin-top: 22px; font-size: 13px; color: var(--soft); }
 .voet .thema { display: flex; }
 .wrap { max-width: none; margin: 0; padding: 0; }

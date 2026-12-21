@@ -27,7 +27,7 @@
   const kop = shell.querySelector('#kop'), mk = shell.querySelector('#menuKnop');
   mk.addEventListener('click', e => { e.stopPropagation(); const o = kop.classList.toggle('open'); mk.setAttribute('aria-expanded', String(o)); });
   document.addEventListener('click', () => { kop.classList.remove('open'); mk.setAttribute('aria-expanded', 'false'); });
-  document.querySelectorAll('.voet').forEach(e => e.remove());
+  wrap.querySelectorAll('.voet').forEach(e => e.remove());
   const aan = () => {
     const h = (location.hash || '#overzicht').slice(1);
     const id = pagina === 'index' ? (['overzicht', 'taken', 'logboek', 'instellingen'].includes(h) ? h : 'overzicht') : pagina;

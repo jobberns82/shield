@@ -1,3 +1,7 @@
+## 1.1.3 (2026-12-21)
+
+- Herstel: de Auto/zon/maan-schakelaar en het versienummer staan weer rechtsonder op elke pagina (ze werden per ongeluk weggehaald).
+
 ## 1.1.2 (2026-12-21)
 
 - Het plusje voor een nieuwe taak staat weer rechtsboven in het blok Taken, net als bij Remotes. Het logo staat nu op één lijn met de inhoud.
