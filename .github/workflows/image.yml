@@ -1,0 +1,47 @@
+# Bouwt het image en zet het op ghcr.io/jobberns82/shield.
+# Draait bij elke wijziging op main, of handmatig via Actions › Run workflow.
+# Nieuwe versie? Pas het nummer in VERSION aan.
+name: Image bouwen
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 1 * *'   # onderhoudsbouw: nieuwste rclone en basisimage
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testen met een nagebootste rclone
+        run: |
+          for f in app/*.js app/public/index.js test/*.js; do node --check "$f"; done
+          rm -rf /tmp/sh-data && mkdir -p /tmp/sh-data
+          FAKE_PORT=5599 node test/fake-rclone.js &
+          RCLONE_INT_URL=http://127.0.0.1:5599 RCLONE_INT_USER=i RCLONE_INT_PASS=i SHIELD_USER=job SHIELD_PASS=geheim DATA_MAP=/tmp/sh-data PORT=5580 SH_TEST=1 node app/server.js &
+          sleep 2
+          node test/api-test.js
+      - name: Versie lezen
+        id: v
+        run: echo "versie=$(tr -d ' \n' < VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Datum
+        id: d
+        run: echo "datum=$(date +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/jobberns82/shield:latest
+            ghcr.io/jobberns82/shield:${{ steps.v.outputs.versie }}
+            ghcr.io/jobberns82/shield:${{ steps.v.outputs.versie }}-${{ steps.d.outputs.datum }}

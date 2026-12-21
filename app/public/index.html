@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Shield</title>
+<!-- Beginscherm-icoon voor iPhone -->
+<link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shield">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e9edf6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c101b" media="(prefers-color-scheme: dark)">
+<script>try{var t=JSON.parse(localStorage.getItem('shield_thema'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<link rel="stylesheet" href="index.css">
+<link rel="stylesheet" href="shield.css">
+</head>
+<body>
+<div class="wrap">
+  <section class="vlak" id="v-overzicht">
+  <div class="paginatitel"><div><h1>Overzicht</h1><p>Status en opslag in één oogopslag.</p></div><button type="button" class="infoknop" data-info="uOver" aria-label="Uitleg: overzicht" aria-expanded="false">i</button></div>
+  <div class="uitleg" id="uOver" style="margin:-6px 0 12px">Shield maakt back-ups door bestanden te <b>kopiëren</b> of te <b>synchroniseren</b> tussen lokale schijven en cloudopslag. Hier staan de lopende taak, de laatste en volgende run en de beschikbare locaties met vrije ruimte.</div>
+  <!-- Meldingen over geplande runs -->
+  <div id="meldBalk" class="meldbalk" style="display:none"></div>
+  <!-- Status van een lopende of laatste taak -->
+  <div class="card" id="statusCard" style="display:none">
+    <h2 id="statusTitel">Bezig</h2>
+    <div id="statusLabel" class="pad"></div>
+    <div class="bar"><div id="balk"></div></div>
+    <div class="stats">
+      <div><b id="stBytes">-</b><span>Overgezet</span></div>
+      <div><b id="stFiles">-</b><span>Bestanden</span></div>
+      <div><b id="stSpeed">-</b><span>Snelheid</span></div>
+      <div><b id="stEta">-</b><span>Nog te gaan</span></div>
+    </div>
+    <svg id="spark" class="spark" viewBox="0 0 300 36" preserveAspectRatio="none" style="display:none" aria-hidden="true"><path id="sparkVlak" class="vlak"/><path id="sparkLijn" class="lijn"/></svg>
+    <div id="statusMsg" class="msg"></div>
+    <div id="lijsten" class="lijsten"></div>
+    <div class="actions" id="bevRij" style="display:none">
+      <button id="bevNee">Niet starten</button>
+      <button id="bevJa" class="primary grow">Sync starten</button>
+    </div>
+    <div class="actions">
+      <button id="stopBtn" class="danger">Stop</button>
+      <button id="startNaBtn" class="primary grow" style="display:none">Start</button>
+      <button id="sluitBtn" style="display:none">Sluiten</button>
+    </div>
+  </div>
+
+  <div class="card" id="tegelsCard" style="padding:10px 14px">
+    <div class="tegels" id="tegels" style="display:none;margin:0"></div>
+  </div>
+  <!-- Remotes -->
+  <div class="card" id="remotesCard">
+    <div class="kaartkop">
+      <h2>Remotes</h2>
+      <div style="display:flex;gap:8px">
+        <a class="rondknop" href="remotes.html" title="Remotes beheren" aria-label="Remotes beheren">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        </a>
+        <a class="rondknop" href="remotes.html#nieuw" title="Nieuwe remote toevoegen" aria-label="Nieuwe remote toevoegen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </a>
+      </div>
+    </div>
+    <div id="remotesLijst"><p class="hint">Laden…</p></div>
+  </div>
+
+  </section>
+  <section class="vlak" id="v-taken">
+  <div class="paginatitel"><div><h1>Taken</h1><p>Opgeslagen back-ups en synchronisaties.</p></div><button type="button" class="infoknop" data-info="uTaken" aria-label="Uitleg: taken" aria-expanded="false">i</button></div>
+  <div class="uitleg" id="uTaken" style="margin:-6px 0 12px">Een taak legt vast wat waarheen gaat, op welke manier en wanneer. <b>Kopiëren</b> voegt alleen toe en verwijdert nooit. <b>Sync</b> maakt het doel gelijk aan de bron en verplaatst overbodige bestanden naar een prullenbak. Test een nieuwe taak eerst met een Dry run.</div>
+  <!-- Opgeslagen taken -->
+  <div class="card" id="takenCard">
+    <div class="kaartkop">
+      <h2>Taken</h2>
+      <button class="rondknop" id="nieuwBtn" title="Nieuwe taak toevoegen" aria-label="Nieuwe taak toevoegen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div id="taken"></div>
+    <div id="takenMsg" class="msg"></div>
+  </div>
+
+  <!-- Nieuwe taak -->
+  <div class="card" id="formCard" style="display:none">
+    <div id="formInhoud" style="display:none">
+    <div class="kaartkop">
+      <h2 id="formTitel">Nieuwe taak</h2>
+      <button class="small" id="formSluit">Sluiten</button>
+    </div>
+
+    <label class="lbl">Van</label>
+    <select id="vanLoc"></select>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="vanPad" placeholder="Map (leeg = hele schijf)">
+      <button id="vanBlader">Bladeren</button>
+    </div>
+    <div class="browser" id="vanLijst"></div>
+
+    <label class="lbl">Naar</label>
+    <select id="naarLoc"></select>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="naarPad" placeholder="Map (leeg = hele schijf)">
+      <button id="naarBlader">Bladeren</button>
+    </div>
+    <div class="browser" id="naarLijst"></div>
+
+    <div class="lblrij los"><label class="lbl">Manier</label><button type="button" class="infoknop" data-info="uModus" aria-label="Uitleg: manier" aria-expanded="false">i</button></div>
+    <div class="seg" id="modus">
+      <button data-m="copy" class="on">Kopiëren</button>
+      <button data-m="sync">Sync (A → B)</button>
+    </div>
+    <p class="hint" id="modusUitleg"></p>
+    <div class="uitleg" id="uModus">
+      <b>Kopiëren</b>: zet nieuwe en gewijzigde bestanden op het doel. Er wordt niets verwijderd.<br><br>
+      <b>Sync (A → B)</b>: maakt het doel gelijk aan de bron. Bestanden die niet in de bron staan, worden op het doel verwijderd. Voer bij twijfel eerst een Dry run uit.
+    </div>
+
+    <div class="stappen">
+      <div class="stap">
+        <div class="lblrij"><label class="lbl">Transfers</label><button type="button" class="infoknop" data-info="uSnelheid" aria-label="Uitleg: transfers en checkers" aria-expanded="false">i</button></div>
+        <div class="teller"><button type="button" data-stap="transfers" data-d="-1" aria-label="Minder">−</button><input type="text" inputmode="numeric" id="transfers" value="4"><button type="button" data-stap="transfers" data-d="1" aria-label="Meer">+</button></div>
+      </div>
+      <div class="stap">
+        <div class="lblrij"><label class="lbl">Checkers</label></div>
+        <div class="teller"><button type="button" data-stap="checkers" data-d="-1" aria-label="Minder">−</button><input type="text" inputmode="numeric" id="checkers" value="8"><button type="button" data-stap="checkers" data-d="1" aria-label="Meer">+</button></div>
+      </div>
+      <div class="stap" id="maxWegVak">
+        <div class="lblrij"><label class="lbl">Max. verwijderen</label><button type="button" class="infoknop" data-info="maxWegUitleg" aria-label="Uitleg: max. verwijderen" aria-expanded="false">i</button></div>
+        <div class="teller"><button type="button" data-stap="maxWeg" data-d="-10" aria-label="Minder">−</button><input type="text" inputmode="numeric" id="maxWeg" value="50"><button type="button" data-stap="maxWeg" data-d="10" aria-label="Meer">+</button></div>
+      </div>
+    </div>
+    <div class="stappen">
+      <div class="stap" id="maxWegPctVak">
+        <div class="lblrij"><label class="lbl">Max. verwijderen (%)</label><button type="button" class="infoknop" data-info="uPct" aria-label="Uitleg: max. verwijderen in procenten" aria-expanded="false">i</button></div>
+        <div class="teller"><button type="button" data-stap="maxWegPct" data-d="-5" aria-label="Minder">−</button><input type="text" inputmode="numeric" id="maxWegPct" value="0"><button type="button" data-stap="maxWegPct" data-d="5" aria-label="Meer">+</button></div>
+      </div>
+      <div class="stap">
+        <div class="lblrij"><label class="lbl">Snelheid (MB/s)</label><button type="button" class="infoknop" data-info="uBw" aria-label="Uitleg: snelheidslimiet" aria-expanded="false">i</button></div>
+        <div class="teller"><button type="button" data-stap="bwMBs" data-d="-1" aria-label="Minder">−</button><input type="text" inputmode="numeric" id="bwMBs" value="0"><button type="button" data-stap="bwMBs" data-d="1" aria-label="Meer">+</button></div>
+      </div>
+    </div>
+    <div class="uitleg" id="uPct">
+      Maximaal percentage van de bestanden op het doel dat mag worden verwijderd. De strengste limiet is bepalend. 0 = uit.
+    </div>
+    <div class="uitleg" id="uBw">
+      Maximale snelheid in MB/s. 0 = onbeperkt. Met de optie hieronder geldt de limiet alleen tussen 07:00 en 23:00.
+    </div>
+    <div class="vinkrij" id="bwNachtVak" style="display:none"><label class="vinkje"><input type="checkbox" id="bwNacht"> <span><strong>Onbeperkt van 23:00 tot 07:00</strong></span></label></div>
+    <div class="uitleg" id="uSnelheid">
+      <b>Transfers</b>: aantal bestanden dat tegelijk wordt overgezet.<br>
+      <b>Checkers</b>: aantal bestanden dat tegelijk wordt vergeleken.<br><br>
+      Standaard 4 en 8. Hoger is sneller, maar belast server en verbinding zwaarder.
+    </div>
+    <div class="lblrij vinkrij">
+      <label class="vinkje"><input type="checkbox" id="prullenbak" checked> <strong>Prullenbak</strong></label>
+      <button type="button" class="infoknop" data-info="uPrullenbak" aria-label="Uitleg: prullenbak" aria-expanded="false">i</button>
+    </div>
+    <div class="uitleg" id="uPrullenbak">
+      Verwijderde en overschreven bestanden worden verplaatst naar <code>_shield-prullenbak</code> op het doel, per run in een map met datum en tijd. Automatisch opruimen wordt ingesteld onder Instellingen.
+    </div>
+
+    <div class="lblrij vinkrij">
+      <label class="vinkje"><input type="checkbox" id="metadata" checked> <strong>Eigenaar en rechten meenemen</strong></label>
+      <button type="button" class="infoknop" data-info="uMetadata" aria-label="Uitleg: eigenaar en rechten meenemen" aria-expanded="false">i</button>
+    </div>
+    <div class="uitleg" id="uMetadata">
+      Neemt eigenaar, groep en rechten van bestanden mee naar het doel. Dit werkt alleen bij een doel op een lokale schijf met ext4, xfs of btrfs. Bij cloudopslag worden ze niet bewaard.
+    </div>
+
+    <div class="lblrij vinkrij">
+      <label class="vinkje"><input type="checkbox" id="controleer"> <strong>Controleren na afloop</strong></label>
+      <button type="button" class="infoknop" data-info="uControleer" aria-label="Uitleg: controleren na afloop" aria-expanded="false">i</button>
+    </div>
+    <div class="uitleg" id="uControleer">
+      Vergelijkt na een geslaagde run bron en doel op naam en grootte. Bij verschillen krijgt de run de status "met fouten". Kost extra tijd.
+    </div>
+
+    <div class="lblrij vinkrij">
+      <label class="vinkje"><input type="checkbox" id="meldGelukt"> <strong>Melding bij gelukt</strong></label>
+      <button type="button" class="infoknop" data-info="uMeld" aria-label="Uitleg: melding bij gelukt" aria-expanded="false">i</button>
+    </div>
+    <div class="uitleg" id="uMeld">
+      Meldt ook een geslaagde run. Problemen bij geplande runs worden altijd gemeld. Meldingen worden ingeschakeld onder Instellingen.
+    </div>
+
+    <div id="planVak">
+      <div class="lblrij vinkrij">
+        <label class="vinkje"><input type="checkbox" id="planAan"> <strong>Inplannen</strong></label>
+        <button type="button" class="infoknop" data-info="uPlan" aria-label="Uitleg: inplannen" aria-expanded="false">i</button>
+      </div>
+      <div class="uitleg" id="uPlan">
+        Voert de taak automatisch uit op de gekozen dagen en tijd, met dezelfde controles als bij Start.<br><br>
+        Een geplande sync draait zonder bevestiging. Voorwaarden: prullenbak aan, een eerdere Dry run van deze taak, en het aantal verwijderingen blijft binnen de limiet. Anders stopt de sync zonder iets te wijzigen en komt dit in het logboek. Na een wijziging van bron, doel of manier is een nieuwe Dry run nodig.<br><br>
+        Bij <b>Alleen check</b> worden bron en doel vergeleken zonder iets te wijzigen. Bij verschillen volgt een melding.<br><br>
+        Een gemiste run wordt niet ingehaald.
+      </div>
+      <div id="planDetail" style="display:none">
+        <label class="lbl">Wat</label>
+        <div class="seg" id="planActie">
+          <button type="button" data-a="start" class="on">Uitvoeren</button>
+          <button type="button" data-a="check">Alleen check</button>
+        </div>
+        <label class="lbl" style="margin-top:12px">Dagen</label>
+        <div class="seg dagen" id="planDagen">
+          <button type="button" data-d="1">ma</button><button type="button" data-d="2">di</button><button type="button" data-d="3">wo</button><button type="button" data-d="4">do</button><button type="button" data-d="5">vr</button><button type="button" data-d="6">za</button><button type="button" data-d="0">zo</button>
+        </div>
+        <label class="lbl" style="margin-top:12px">Tijd</label>
+        <input type="time" id="planTijd" value="03:00">
+        <p class="hint" id="planHint"></p>
+      </div>
+    </div>
+    <div class="uitleg" id="maxWegUitleg">
+      <b>Max. verwijderen</b> beperkt het aantal bestanden dat een sync op het doel mag verwijderen. Bij overschrijding vraagt een handmatige Start om extra bevestiging met het exacte aantal; een geplande sync stopt. (rclone <code>--max-delete</code>)
+    </div>
+
+    <div class="actions">
+      <button id="checkBtn">Check</button>
+      <button id="testBtn">Dry run</button>
+      <button id="startBtn" class="primary grow">Start</button>
+      <button type="button" class="infoknop" data-info="uKnoppen" aria-label="Uitleg: check en dry run" aria-expanded="false">i</button>
+    </div>
+    <div class="uitleg" id="uKnoppen">
+      <b>Check</b>: vergelijkt bron en doel op naam en grootte.<br>
+      <b>Dry run</b>: toont wat er zou worden overgezet of verwijderd.<br>
+      Beide wijzigen niets.
+    </div>
+    <div class="actions">
+      <input type="text" id="taakNaam" placeholder="Naam van de taak, bijv. Documenten naar cloud">
+      <button id="opslaanBtn">Opslaan</button>
+      <button id="annuleerBtn" style="display:none">Annuleren</button>
+    </div>
+    <div id="formMsg" class="msg"></div>
+    </div>
+  </div>
+
+  </section>
+  <section class="vlak" id="v-logboek">
+  <div class="paginatitel"><div><h1>Logboek</h1><p>Alle runs met resultaat en details.</p></div><button type="button" class="infoknop" data-info="uLog" aria-label="Uitleg: logboek" aria-expanded="false">i</button></div>
+  <div class="uitleg" id="uLog" style="margin:-6px 0 12px">Elke handmatige en geplande run wordt vastgelegd met tijdstip, uitkomst en aantallen. Open een regel voor de lijst met bestanden en eventuele fouten.</div>
+  <!-- Logboek -->
+  <section class="card" id="logboek">
+    <div id="log"><p class="hint">Nog geen runs.</p></div>
+    <div class="actions" id="logActies" style="display:none; justify-content:flex-end">
+      <button class="small danger" id="logWisBtn">Logboek wissen</button>
+    </div>
+    <div id="logMsg" class="msg"></div>
+  </section>
+
+  </section>
+  <section class="vlak" id="v-instellingen">
+  <div class="paginatitel"><div><h1>Instellingen</h1><p>Prullenbak, meldingen en reservekopie.</p></div><button type="button" class="infoknop" data-info="uInst" aria-label="Uitleg: instellingen" aria-expanded="false">i</button></div>
+  <div class="uitleg" id="uInst" style="margin:-6px 0 12px">Hier staan de algemene instellingen. Taakspecifieke opties, zoals snelheid en limieten, staan per taak. Remotes worden beheerd onder Remotes.</div>
+  <!-- Instellingen -->
+  <section class="card" id="instellingen">
+    <div class="instblok">
+      <h3 class="remkop">Prullenbak</h3>
+      <p class="hint">Bewaartermijn van verwijderde en overschreven bestanden in <code>_shield-prullenbak</code>.</p>
+      <div class="stappen"><div class="stap">
+        <div class="lblrij"><label class="lbl">Automatisch opruimen na (dagen)</label></div>
+        <div class="teller"><button type="button" data-stap="prullenbakDagen" data-d="-7" aria-label="Minder">−</button><input type="text" inputmode="numeric" id="prullenbakDagen" value="0"><button type="button" data-stap="prullenbakDagen" data-d="7" aria-label="Meer">+</button></div>
+      </div></div>
+      <p class="hint">0 = uit. Minimaal 7 dagen. Alleen mappen met een datum in de naam, en alleen als er geen taak actief is.</p>
+      <div id="bakInfo" class="hint"></div>
+      <div class="actions"><button id="bakNu">Nu opruimen</button></div>
+      <div id="bakMsg" class="msg"></div>
+    </div>
+    <div class="instblok">
+      <h3 class="remkop">Meldingen</h3>
+      <p class="hint" id="pushTekst">Controleren…</p>
+      <div class="actions">
+        <button id="pushAan" style="display:none">Meldingen aanzetten</button>
+        <button id="pushTest" style="display:none">Testmelding</button>
+        <button id="pushUit" style="display:none">Uitzetten</button>
+      </div>
+      <div id="pushMsg" class="msg"></div>
+    </div>
+    <div class="actions"><button class="primary grow" id="instOpslaan">Instellingen opslaan</button></div>
+    <div id="instMsg" class="msg"></div>
+    <div class="instblok">
+      <h3 class="remkop">Reservekopie</h3>
+      <p class="hint">Taken en instellingen als bestand. Remotes, wachtwoorden en tokens zijn niet inbegrepen.</p>
+      <div class="actions">
+        <button id="kopieMaak">Downloaden</button>
+        <button id="kopieKies">Terugzetten…</button>
+        <input type="file" id="kopieBestand" accept=".json,application/json" hidden>
+      </div>
+      <div id="kopieMsg" class="msg"></div>
+    </div>
+      <div class="instblok">
+      <h3 class="remkop">Over</h3>
+      <p class="hint">Shield <b id="appNu2">-</b> · Engine <b id="versieNu">-</b><span id="versieScheiding" style="display:none"> · </span><span id="versieMsg"></span></p>
+    </div>
+  </section>
+  </section>
+</div>
+
+<!-- Bevestigingsvenster -->
+<div class="venster" id="venster" role="dialog" aria-modal="true" aria-labelledby="vensterTitel">
+  <div class="doos">
+    <h3 id="vensterTitel"></h3>
+    <p id="vensterTekst"></p>
+    <div class="actions">
+      <button id="vensterNee">Annuleren</button>
+      <button id="vensterJa" class="primary">Doorgaan</button>
+    </div>
+  </div>
+</div>
+
+<script src="shell.js"></script>
+<script src="logos.js"></script>
+<script src="index.js"></script>
+</body>
+</html>

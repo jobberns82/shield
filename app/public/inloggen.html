@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inloggen · Shield</title>
+<meta name="theme-color" content="#e9edf6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c101b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>try{var t=JSON.parse(localStorage.getItem('shield_thema'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<link rel="stylesheet" href="index.css">
+<link rel="stylesheet" href="shield.css">
+<style>
+  /* loginvenster: gecentreerd, met de versie en de weergaveschakelaar eronder */
+  .wrap { max-width: 400px; width: 100%; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; margin: 0 auto; padding: 24px 16px; }
+  .loginkaart { padding: 28px 26px; margin-top: 0; }
+  .login-voet { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px; }
+  .thema button { padding: 5px 10px; font-size: 0.78rem; }
+  .loginversie { text-align: center; font-size: 0.78rem; color: var(--muted); opacity: .8; font-variant-numeric: tabular-nums; }
+  .loginkaart .titel { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px; }
+  .loginkaart .titel .logo { display: block !important; }
+  .loginkaart label { display: block; font-size: 0.85rem; color: var(--muted); margin: 14px 0 6px; }
+  .loginkaart input { width: 100%; padding: 9px 12px; }
+  .loginkaart button { width: 100%; margin-top: 18px; padding: 9px; }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+<div class="wrap">
+  <form class="card loginkaart" id="loginForm" autocomplete="on">
+    <div class="titel">
+      <img class="logo" alt="" src="logo.svg" style="display:block;width:34px;height:34px">
+      <h1>Shield</h1>
+    </div>
+    <p class="hint" style="text-align:center">Log in om verder te gaan.</p>
+    <label for="gebruiker">Gebruikersnaam</label>
+    <input type="text" id="gebruiker" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+    <label for="wachtwoord">Wachtwoord</label>
+    <input type="password" id="wachtwoord" autocomplete="current-password" required>
+    <button class="primary" type="submit" id="loginBtn">Inloggen</button>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+  <div class="login-voet"><div class="loginversie" id="loginVersie"></div><div class="thema" role="group" aria-label="Dag- en nachtmodus"><button data-t="auto" title="Volgt de systeeminstelling">Auto</button><button data-t="light" title="Licht">☀︎</button><button data-t="dark" title="Donker">☾</button></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function zetThema(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
+  document.querySelectorAll('.thema button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  try { localStorage.setItem('shield_thema', JSON.stringify(t)); } catch (e) { /* niet beschikbaar */ }
+}
+{ let t = 'auto'; try { t = JSON.parse(localStorage.getItem('shield_thema')) || 'auto'; } catch (e) { /* niet beschikbaar */ } zetThema(t); }
+document.querySelectorAll('.thema button').forEach(b => b.addEventListener('click', () => zetThema(b.dataset.t)));
+fetch('api/inloggen-versie', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.app) $('loginVersie').textContent = 'Shield ' + d.app; }).catch(() => {});
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('loginBtn').disabled = true; $('loginMsg').className = 'msg'; $('loginMsg').textContent = '';
+  try {
+    const r = await fetch('api/inloggen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gebruiker: $('gebruiker').value, wachtwoord: $('wachtwoord').value }), credentials: 'same-origin' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.fout || 'Inloggen is mislukt');
+    location.href = location.pathname.endsWith('inloggen.html') ? './' : location.href;
+  } catch (err) {
+    $('loginMsg').className = 'msg bad'; $('loginMsg').textContent = err.message; $('loginBtn').disabled = false; $('wachtwoord').select();
+  }
+});
+</script>
+</body>
+</html>

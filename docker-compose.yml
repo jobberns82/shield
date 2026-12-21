@@ -1,0 +1,20 @@
+# Shield. Pas de paden en de inloggegevens aan.
+name: shield
+services:
+  shield:
+    image: ghcr.io/jobberns82/shield:latest
+    container_name: shield
+    restart: unless-stopped
+    environment:
+      SHIELD_USER: "gebruikersnaam"    # inloggen op de pagina
+      SHIELD_PASS: "wachtwoord"
+      TZ: "Europe/Amsterdam"           # planning volgt deze tijdzone
+    ports:
+      - "5573:5572"
+    volumes:
+      - ./config:/config    # rclone.conf met de remotes
+      - ./data:/data        # taken, logboek en instellingen
+      # Lokale schijven: elke koppeling onder /mnt/<naam> verschijnt vanzelf in Shield.
+      # Toevoegen: een regel erbij en de container opnieuw aanmaken. ":ro" = alleen lezen, nooit een doel.
+      - /srv/schijf1:/mnt/Schijf1
+      - /srv/schijf2:/mnt/Schijf2:ro
