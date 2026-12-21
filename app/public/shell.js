@@ -15,14 +15,18 @@
     ['remotes', 'Remotes', 'remotes.html'], ['verkenner', 'Verkenner', 'verkenner.html'], ['instellingen', 'Instellingen', './#instellingen'],
   ];
   const pagina = location.pathname.endsWith('remotes.html') ? 'remotes' : location.pathname.endsWith('verkenner.html') ? 'verkenner' : 'index';
-  const links = NAV.map(([id, naam, href]) => `<a href="${href}" data-nav="${id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[id]}</svg><span>${naam}</span></a>`).join('');
+  const links = NAV.map(([id, naam, href]) => `<a href="${href}" data-nav="${id}"${id === 'instellingen' ? ' class="alleen-menu"' : ''}>${naam}</a>`).join('');
   const bg = document.createElement('div'); bg.className = 'backdrop'; document.body.prepend(bg);
   const shell = document.createElement('div'); shell.className = 'shell';
-  shell.innerHTML = `<aside class="side"><a class="merk" href="./#overzicht"><img src="logo.svg" alt=""><span>Shield</span></a><nav>${links}</nav>
-    <div class="voet2"><div class="rij"><span>Versie <b id="appNu">-</b></span><button class="uitlog" id="uitlogBtn" type="button">Uitloggen</button></div>
-    <div class="thema" id="thema" aria-label="Weergave"><button data-t="auto" title="Volgt de systeeminstelling">Auto</button><button data-t="light" title="Dagmodus">☀︎</button><button data-t="dark" title="Nachtmodus">☾</button></div></div></aside><main></main>`;
+  shell.innerHTML = `<header class="skop" id="kop"><a class="stitel" href="./#overzicht"><img src="logo.svg" alt=""><h1>Shi<span>eld</span></h1></a><nav id="tabs">${links}</nav>
+    <div class="rechts2"><a class="tandwiel" href="./#instellingen" data-nav="instellingen" title="Instellingen" aria-label="Instellingen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC.instellingen}</svg></a><button type="button" class="menuknop" id="menuKnop" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button></div></header>
+    <main></main>
+    <footer class="voet"><span class="versie">Versie <b id="appNu">-</b></span><div class="thema" id="thema" aria-label="Weergave"><button data-t="auto" title="Volgt de systeeminstelling">Auto</button><button data-t="light" title="Dagmodus">☀︎</button><button data-t="dark" title="Nachtmodus">☾</button></div></footer>`;
   wrap.replaceWith(shell);
   shell.querySelector('main').appendChild(wrap);
+  const kop = shell.querySelector('#kop'), mk = shell.querySelector('#menuKnop');
+  mk.addEventListener('click', e => { e.stopPropagation(); const o = kop.classList.toggle('open'); mk.setAttribute('aria-expanded', String(o)); });
+  document.addEventListener('click', () => { kop.classList.remove('open'); mk.setAttribute('aria-expanded', 'false'); });
   document.querySelectorAll('.voet').forEach(e => e.remove());
   const aan = () => {
     const h = (location.hash || '#overzicht').slice(1);
@@ -30,9 +34,5 @@
     shell.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('aan', a.dataset.nav === id));
   };
   window.addEventListener('hashchange', aan); aan();
-  shell.querySelector('#uitlogBtn').addEventListener('click', async () => {
-    try { await fetch('api/uitloggen', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SH': '1' }, body: '{}' }); } catch (e) { /* herladen toont de inlogpagina */ }
-    location.reload();
-  });
   fetch('api/versie', { credentials: 'same-origin' }).then(r => r.json()).then(d => { if (d && d.app) shell.querySelector('#appNu').textContent = d.app; }).catch(() => {});
 })();

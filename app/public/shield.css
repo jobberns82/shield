@@ -38,37 +38,43 @@ html body {
   radial-gradient(560px 460px at 88% 14%, var(--blob2), transparent 70%),
   radial-gradient(620px 480px at 55% 96%, var(--blob3), transparent 70%), var(--base); }
 
-/* indeling */
-.shell { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 100vh; }
-.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px; padding: 14px 10px; border-right: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); }
-.side .merk { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; font-size: 16px; font-weight: 650; color: var(--text); text-decoration: none; }
-.side .merk img { width: 30px; height: 30px; }
-.side nav { display: flex; flex-direction: column; gap: 2px; }
-.side nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; color: var(--soft); text-decoration: none; font-weight: 500; }
-.side nav a svg { width: 17px; height: 17px; flex: none; }
-.side nav a:hover { color: var(--text); background: var(--hover); }
-.side nav a.aan { background: var(--field); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
-.side .voet2 { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: var(--soft); }
-.side .voet2 .rij { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.side .voet2 button.uitlog { border: none; background: none; padding: 0; color: var(--soft); font-size: 12px; cursor: pointer; width: auto; min-height: 0; }
-.side .voet2 button.uitlog:hover { color: var(--text); }
-.wrap { max-width: 1100px; margin: 0 auto; padding: 18px 22px 40px; }
-.sidekop { display: none; }
-@media (max-width: 760px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  .side { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 10px; border-right: none; border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .side .merk { padding: 0 6px 0 2px; font-size: 0; gap: 0; }
-  .side nav { flex-direction: row; }
-  .side nav a { padding: 7px 9px; font-size: 0; gap: 0; }
-  .side nav a svg { width: 19px; height: 19px; }
-  .side .voet2 { display: none; }
-  .wrap { padding: 14px 12px 40px; }
+/* indeling: kop met menu boven de kolommen, zoals Gate en Dock */
+.shell { display: block; min-height: 100vh; max-width: 1200px; margin: 0 auto; padding: 14px 16px 24px; }
+.skop { position: relative; display: flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 14px; }
+.skop .stitel { display: flex; align-items: center; gap: 12px; margin-right: 6px; color: var(--text); text-decoration: none; }
+.skop .stitel img { width: 44px; height: 44px; }
+.skop h1 { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; }
+.skop h1 span { color: var(--accent); }
+.skop nav { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; flex-direction: column; min-width: 220px; gap: 2px; padding: 6px; background: var(--menu); border: 1px solid var(--edge); border-radius: 12px; box-shadow: var(--shade); }
+.skop.open nav { display: flex; }
+.skop nav a { padding: 10px 14px; color: var(--soft); text-decoration: none; border-radius: 8px; font-weight: 500; }
+.skop nav a.aan { background: var(--field); color: var(--text); font-weight: 600; }
+.rechts2 { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.tandwiel, .menuknop { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--soft); border-radius: 10px; cursor: pointer; }
+.tandwiel:hover, .menuknop:hover, .tandwiel.aan { background: var(--field); color: var(--text); }
+.tandwiel svg { width: 21px; height: 21px; }
+.tandwiel { display: none; }
+.menuknop { flex-direction: column; justify-content: center; gap: 4px; }
+.menuknop i { width: 16px; height: 2px; border-radius: 2px; background: currentColor; display: block; }
+.voet { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin-top: 22px; font-size: 12px; color: var(--soft); }
+.voet .thema { display: flex; }
+.wrap { max-width: none; margin: 0; padding: 0; }
+@media (min-width: 900px) {
+  .shell { padding: 28px 32px 24px; }
+  .skop { margin-bottom: 18px; }
+  .skop nav, .skop.open nav { display: flex; position: static; flex-direction: row; min-width: 0; gap: 2px; margin-left: 22px; padding: 0; background: none; border: 0; box-shadow: none; }
+  .skop nav a { height: 40px; display: flex; align-items: center; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; font-size: 14px; }
+  .skop nav a:hover { color: var(--text); }
+  .skop nav a.aan { background: none; border-bottom-color: var(--accent); }
+  .skop nav .alleen-menu { display: none; }
+  .tandwiel { display: grid; }
+  .menuknop { display: none; }
 }
 
 /* koppen en vlakken */
 .top { margin: 0 0 14px; }
 .titel h1, h1 { font-size: 19px; font-weight: 650; letter-spacing: 0; text-transform: none; white-space: nowrap; line-height: 1.2; }
-.titel .logo, .kop .sub, .remknop, .top .remknop { display: none !important; }
+.top .titel .logo, .top .kop .sub, .remknop, .top .remknop { display: none !important; }
 .paginatitel { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
 .paginatitel p { color: var(--soft); font-size: 13px; margin-top: 2px; }
 .card, .meld {
@@ -136,7 +142,6 @@ label.lbl { font-size: 12px; margin: 10px 0 4px; color: var(--soft); }
 .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 600px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #statusCard { min-height: 0; }
-.side .thema { align-self: flex-start; display: inline-flex; }
 .top { margin: 0 0 4px; }
 .top .titel { margin-bottom: 0; }
 #instellingen .instblok:first-of-type { border-top: none; padding-top: 0; margin-top: 4px; }

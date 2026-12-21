@@ -1,3 +1,7 @@
+## 1.1.0 (2026-12-21)
+
+- Nieuwe indeling zoals Gate en Dock: geen zijbalk of balk, maar een kop met logo en een menu met tabbladen (Overzicht, Taken, Logboek, Remotes, Verkenner) boven de kolommen. Instellingen staan als tandwiel rechtsboven, de Auto/zon/maan-schakelaar en de versie rechtsonder. Op de telefoon zit alles achter een menuknop. Uitloggen staat nu in Instellingen.
+
 ## 1.0.3 (2026-12-21)
 
 - Prullenbak, Eigenaar en rechten, Controleren, Melding en Inplannen staan standaard verborgen achter de knop Meer opties.

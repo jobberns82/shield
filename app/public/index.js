@@ -832,6 +832,7 @@ function zetView() {
   window.scrollTo(0, 0);
 }
 async function init() {
+  $('uitlogBtn').addEventListener('click', async () => { try { await api('api/uitloggen', {}); } catch (e) { /* herladen toont de inlogpagina */ } location.reload(); });
   zetThema(opslagLees('shield_thema', 'auto'));
   document.querySelectorAll('#thema button').forEach(b => b.addEventListener('click', () => zetThema(b.dataset.t)));
   laadVersie();
