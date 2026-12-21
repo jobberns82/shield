@@ -1,3 +1,7 @@
+## 1.1.2 (2026-12-21)
+
+- Het plusje voor een nieuwe taak staat weer rechtsboven in het blok Taken, net als bij Remotes. Het logo staat nu op één lijn met de inhoud.
+
 ## 1.1.1 (2026-12-21)
 
 - Alle tekst iets groter en beter leesbaar: basis 15px, knoppen en regels 14px, kleine labels 12 tot 13px.

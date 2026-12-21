@@ -72,10 +72,14 @@
 
   </section>
   <section class="vlak" id="v-taken">
-  <div class="paginatitel"><div><h1>Taken</h1><p>Opgeslagen back-ups en synchronisaties.</p></div><div style="display:flex;align-items:center;gap:10px"><button class="primary small" id="nieuwBtn" type="button" title="Nieuwe taak toevoegen">+ Nieuwe taak</button><button type="button" class="infoknop" data-info="uTaken" aria-label="Uitleg: taken" aria-expanded="false">i</button></div></div>
+  <div class="paginatitel"><div><h1>Taken</h1><p>Opgeslagen back-ups en synchronisaties.</p></div><button type="button" class="infoknop" data-info="uTaken" aria-label="Uitleg: taken" aria-expanded="false">i</button></div>
   <div class="uitleg" id="uTaken" style="margin:-6px 0 12px">Een taak legt vast wat waarheen gaat, op welke manier en wanneer. <b>Kopiëren</b> voegt alleen toe en verwijdert nooit. <b>Sync</b> maakt het doel gelijk aan de bron en verplaatst overbodige bestanden naar een prullenbak. Test een nieuwe taak eerst met een Dry run.</div>
   <!-- Opgeslagen taken -->
   <div class="card" id="takenCard">
+    <div class="kaartkop">
+      <h2>Taken</h2>
+      <button class="rondknop" id="nieuwBtn" title="Nieuwe taak toevoegen" aria-label="Nieuwe taak toevoegen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
     <div id="taken"></div>
     <div id="takenMsg" class="msg"></div>
   </div>
