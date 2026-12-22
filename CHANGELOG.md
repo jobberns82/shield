@@ -1,3 +1,7 @@
+## 1.1.5 (2026-12-22)
+
+- De favicon (tabblad in de browser) heeft geen achtergrond meer en toont het schild groter. Het schild op het iPhone-icoon is groter. Dat icoon en de app-iconen houden hun lichte achtergrond.
+
 ## 1.1.4 (2026-12-22)
 
 - Bij Instellingen onder Over staat nu "rclone" met de versie in plaats van "Engine".
