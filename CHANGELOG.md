@@ -1,3 +1,7 @@
+## 1.1.4 (2026-12-22)
+
+- Bij Instellingen onder Over staat nu "rclone" met de versie in plaats van "Engine".
+
 ## 1.1.3 (2026-12-21)
 
 - Herstel: de Auto/zon/maan-schakelaar en het versienummer staan weer rechtsonder op elke pagina (ze werden per ongeluk weggehaald).
