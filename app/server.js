@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const VERSIE = '1.1.5';
+const VERSIE = '1.2.0';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',
@@ -43,14 +43,31 @@ const KOPPEN = {
 const SESSIE_DAGEN = 30;
 const geheimPad = path.join(CFG.data, 'geheim');
 let GEHEIM;
-try { GEHEIM = fs.readFileSync(geheimPad); } catch {
+try { GEHEIM = fs.readFileSync(geheimPad); } catch (e) {
+  if (e.code !== 'ENOENT') throw e;   // wel aanwezig maar niet te lezen: niet stil vervangen
   GEHEIM = crypto.randomBytes(32);
   fs.writeFileSync(geheimPad, GEHEIM, { mode: 0o600 });
 }
 // Het account wordt bij de eerste keer in de app aangemaakt en versleuteld (scrypt) bewaard.
 const accountPad = path.join(CFG.data, 'account.json');
 let account = null;
-try { account = JSON.parse(fs.readFileSync(accountPad, 'utf8')); } catch { account = null; }
+let accountKapot = false;   // onleesbaar is iets anders dan afwezig: dan mag niemand een nieuw account aanmaken
+try {
+  account = JSON.parse(fs.readFileSync(accountPad, 'utf8'));
+  if (!account || !account.gebruiker || !account.zout || !account.hash) throw new Error('onvolledig');
+} catch (e) {
+  account = null;
+  if (e.code !== 'ENOENT') { accountKapot = true; log('account.json kan niet worden gelezen:', e.message); }
+}
+const ACCOUNT_KAPOT = 'account.json in de datamap is beschadigd. Zet het bestand terug uit een back-up, of verwijder het en herstart Shield om een nieuw account te maken.';
+function maakAccount(gebruiker, wachtwoord) {
+  const zout = crypto.randomBytes(16).toString('hex');
+  const nieuw = { gebruiker, zout, hash: hashVan(wachtwoord, zout) };
+  fs.writeFileSync(accountPad + '.tmp', JSON.stringify(nieuw), { mode: 0o600 });
+  fs.renameSync(accountPad + '.tmp', accountPad);
+  account = nieuw;   // pas nu het bewaard is
+  SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(account.hash).digest();
+}
 const hashVan = (ww, zout) => crypto.scryptSync(String(ww), Buffer.from(zout, 'hex'), 32).toString('hex');
 // sessies worden ongeldig als het wachtwoord verandert
 let SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(account ? account.hash : 'geen').digest();
@@ -94,7 +111,7 @@ setInterval(() => {   // oude pogingen opruimen, zodat de lijst niet blijft groe
   const nu = Date.now();
   for (const [k, lijst] of pogingen) { const nieuw = lijst.filter(t => nu - t < 10 * 60 * 1000); if (nieuw.length) pogingen.set(k, nieuw); else pogingen.delete(k); }
 }, 5 * 60 * 1000).unref();
-const noteerFout = req => { for (const k of sleutelsVoor(req)) pogingen.get(k).push(Date.now()); };
+const noteerFout = req => { for (const k of sleutelsVoor(req)) pogingen.set(k, [...(pogingen.get(k) || []), Date.now()]); };
 const wacht = ms => new Promise(r => setTimeout(r, ms));
 const OPENBAAR = new Set(['/inloggen.html', '/index.css', '/shield.css', '/favicon.ico', '/favicon.png', '/apple-touch-icon.png', '/logo.svg', '/logo-kop.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/sw.js']);
 
@@ -136,11 +153,12 @@ async function afhandelen(req, res) {
   const sleutel = req.method + ' ' + url.pathname;
   const isIn = ingelogd(req);
 
-  if (sleutel === 'GET /api/inloggen-versie') return stuurJson(res, 200, { app: VERSIE, registreren: !account });   // openbaar: alleen het versienummer, voor onder het loginvenster
+  if (sleutel === 'GET /api/inloggen-versie') return stuurJson(res, 200, { app: VERSIE, registreren: !account && !accountKapot });   // openbaar: alleen het versienummer, voor onder het loginvenster
   if (sleutel === 'POST /api/inloggen') {
     const ip = ipVan(req);
     if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
     const b = await leesJson(req);
+    if (accountKapot) throw fout(503, ACCOUNT_KAPOT);
     if (!account) throw fout(409, 'Er is nog geen account. Maak er eerst een aan.');
     const ok1 = gelijk(String(b.gebruiker || '').trim().toLowerCase(), account.gebruiker.toLowerCase()), ok2 = gelijk(hashVan(b.wachtwoord || '', account.zout), account.hash);
     if (!(ok1 && ok2)) {
@@ -155,16 +173,14 @@ async function afhandelen(req, res) {
     return stuurJson(res, 200, { ok: true });
   }
   if (sleutel === 'POST /api/registreren') {
-    if (account) throw fout(409, 'Er is al een account.');
     if (req.headers['x-sh'] !== '1') throw fout(403, 'Niet toegestaan');
     const b = await leesJson(req);
+    if (accountKapot) throw fout(503, ACCOUNT_KAPOT);
+    if (account) throw fout(409, 'Er is al een account.');
     const naam = String(b.gebruiker || '').trim();
     if (naam.length < 2 || naam.length > 64) throw fout(400, 'Kies een gebruikersnaam van 2 tot 64 tekens.');
     if (String(b.wachtwoord || '').length < 8) throw fout(400, 'Het wachtwoord moet minstens 8 tekens hebben.');
-    const zout = crypto.randomBytes(16).toString('hex');
-    account = { gebruiker: naam, zout, hash: hashVan(b.wachtwoord, zout) };
-    fs.writeFileSync(accountPad, JSON.stringify(account), { mode: 0o600 });
-    SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(account.hash).digest();
+    maakAccount(naam, b.wachtwoord);
     const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
     log('Account aangemaakt');

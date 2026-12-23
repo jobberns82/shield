@@ -11,6 +11,9 @@ RCLONE_INT_URL="http://127.0.0.1:5573"
 RCLONE_INT_USER="intern"
 RCLONE_INT_PASS="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export RCLONE_INT_URL RCLONE_INT_USER RCLONE_INT_PASS
+# symlinks meenemen in elke back-up (rclone slaat ze anders over)
+RCLONE_LINKS=true
+export RCLONE_LINKS
 (
   # wachtwoord via de omgeving, niet zichtbaar in de proceslijst
   RCLONE_RC_USER="$RCLONE_INT_USER" RCLONE_RC_PASS="$RCLONE_INT_PASS"

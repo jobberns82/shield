@@ -32,6 +32,10 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   ok(run.status === 'gelukt', 'kopiëren gelukt: ' + run.uitleg);
   let st = await fake('starts'); ok(st.length === 1 && !st[0].sync && /^\/mnt\/Backup\/_rclone-prullenbak\/\d{4}-\d\d-\d\d_\d{4}$/.test(st[0].config.BackupDir), 'BackupDir naar prullenbak: ' + st[0].config.BackupDir);
   ok(st[0].config.MaxDelete === undefined, 'kopiëren heeft geen MaxDelete');
+  // meteen na Start op Stop drukken: er mag niets meer starten of doorlopen
+  await fake('reset');
+  r = await api('/api/sync/start', { soort: 'start', taak: t({}) }); await api('/api/sync/stop', { id: r.d.run.id }); run = await klaar();
+  const na = run.klaar - run.gestart; ok(run.status === 'gestopt' && na < 1400, 'direct gestopt: de taak loopt niet alsnog door (' + na + ' ms)');
   // sync: eerst tellen, dan bevestigen
   await fake('reset');
   r = await api('/api/sync/start', { soort: 'start', taak: t({ modus: 'sync', maxWeg: 5 }) }); run = await klaar();

@@ -33,6 +33,13 @@ const UITSLUITEN = [
   '/.prullenbak/**',                                  // een eventuele prullenbak van een bestandsbeheerder
   '*.fm-deel',                                        // half gekopieerde of geüploade bestanden
 ];
+// Symlinks gaan mee in elke back-up: start.sh zet RCLONE_LINKS aan. Op een lokale schijf blijven het
+// symlinks, in cloudopslag worden het tekstbestandjes (.rclonelink) waar bij het terugzetten weer symlinks
+// van worden gemaakt. Een schijf met een van deze bestandssystemen kan geen symlinks bewaren; als doel
+// slaan we ze daar over, met een filter (rclone onthoudt per map of symlinks aan staan, dus niet per taak te wisselen).
+const LINK_EXT = '.rclonelink';
+const ZONDER_LINKS = ['exfat', 'vfat', 'msdos', 'cifs', 'smb3'];
+const filterVoor = doel => ({ ExcludeRule: doel.zonderLinks ? [...UITSLUITEN, '*' + LINK_EXT] : UITSLUITEN });
 const STANDAARD = { transfers: 4, checkers: 8, maxWeg: 50 };
 const LOG_MAX = 50, LIJST_MAX = 500;
 
@@ -102,7 +109,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       if (!punt.startsWith(KOPPELMAP + '/')) continue;
       const naam = punt.slice(KOPPELMAP.length + 1);
       if (!naam || naam.includes('/')) continue;
-      gezien[punt] = { id: punt, naam, lokaal: true, alleenLezen: v[3].split(',').includes('ro') };
+      gezien[punt] = { id: punt, naam, lokaal: true, alleenLezen: v[3].split(',').includes('ro'), zonderLinks: ZONDER_LINKS.includes(v[2]) };
     }
     return Object.values(gezien).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
   }
@@ -268,8 +275,9 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       wijzigTaken(l => { const t = l.find(x => x.id === r.taakId); if (t) t[veld] = { tijd: r.gestart, klaar: r.klaar, status }; }).catch(() => {});
     }
     if (run.soort === 'proef' && run.modus === 'sync' && status === 'gelukt') {
-      bewaarProef(run.proefSleutel);
-      if (run.taakId) wijzigTaken(l => { const t = l.find(x => x.id === run.taakId); if (t) t.proefOk = run.proefSleutel; }).catch(() => {});
+      const { taakId, proefSleutel: sleutel } = run;   // vastleggen: 'run' kan al een volgende run zijn als dit wordt bewaard
+      bewaarProef(sleutel);
+      if (taakId) wijzigTaken(l => { const t = l.find(x => x.id === taakId); if (t) t.proefOk = sleutel; }).catch(() => {});
     }
     if (run.soort !== 'check' || run.gepland || status === 'mislukt') {
       const basis = { proef: 'dry run', check: 'check', terugzetten: 'terugzetten' }[run.soort] || (run.modus === 'sync' ? 'sync' : 'kopiëren');
@@ -320,10 +328,17 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
     } catch { return []; }
   }
   const lijst = a => Array.isArray(a) ? a.slice(0, LIJST_MAX) : [];
-  async function vergelijk(bron, doel, checkers) {
-    const r = await rc('operations/check', { srcFs: bron, dstFs: doel, _async: true, _filter: { ExcludeRule: UITSLUITEN }, _config: { SizeOnly: true, Checkers: checkers } });
-    run.jobid = r.jobid;
-    const st = await wachtOpJob(r.jobid);
+  // start een rclone-taak voor deze run; is er intussen op Stop gedrukt, dan start er niets (meer)
+  async function startJob(r, cmd, params) {
+    if (r.gestopt) throw fout(400, 'Gestopt. Er is niets gewijzigd.');
+    const j = await rc(cmd, { ...params, _async: true });
+    r.jobid = j.jobid;
+    if (r.gestopt) await rc('job/stop', { jobid: j.jobid }).catch(() => {});
+    return j.jobid;
+  }
+  async function vergelijk(r, bron, doel, filter, checkers) {
+    const jobid = await startJob(r, 'operations/check', { srcFs: bron, dstFs: doel, _filter: filter, _config: { SizeOnly: true, Checkers: checkers } });
+    const st = await wachtOpJob(jobid);
     const o = st.output || {};
     if (st.error && !o.missingOnDst) throw fout(502, vertaal(st.error));
     return {
@@ -356,7 +371,9 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
 
   async function voerUit(r, t, van, naar) {
     const bron = fsVoor(van, t.vanPad), doel = fsVoor(naar, t.naarPad);
-    const filter = { ExcludeRule: UITSLUITEN };
+    const filter = filterVoor(naar);
+    const vergelijkNu = () => vergelijk(r, bron, doel, filter, t.checkers);
+    r.zonderLinks = !!naar.zonderLinks;
     try {
       await schijfOk(van, 'Bron');
       await schijfOk(naar, 'Doel');
@@ -364,7 +381,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
 
       if (r.soort === 'check') {
         r.fase = 'vergelijken';
-        r.lijsten = await vergelijk(bron, doel, t.checkers);
+        r.lijsten = await vergelijkNu();
         if (r.gestopt) return afronden('gestopt', 'Check gestopt.');
         const v = r.lijsten.tel;
         const verschil = v.nieuw + v.anders;
@@ -376,12 +393,11 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       if (r.soort === 'start' && t.modus === 'sync') {
         if (await bronLeeg(van, t.vanPad)) throw fout(400, `De bronmap "${label(van, t.vanPad)}" is leeg. Een sync zou het doel leegmaken. Niets gestart.`);
         r.fase = 'tellen';
-        const j = await rc('sync/sync', { srcFs: bron, dstFs: doel, _async: true, _filter: filter, _config: { Transfers: t.transfers, Checkers: t.checkers, DryRun: true } });
-        r.jobid = j.jobid;
-        const st = await wachtOpJob(j.jobid);
+        const jobid = await startJob(r, 'sync/sync', { srcFs: bron, dstFs: doel, _filter: filter, _config: { Transfers: t.transfers, Checkers: t.checkers, DryRun: true } });
+        const st = await wachtOpJob(jobid);
         if (r.gestopt) return afronden('gestopt', 'Gestopt tijdens het tellen. Er is niets gewijzigd.');
         if (!st.success) throw fout(502, 'De controle vooraf is mislukt, daarom is er niets gestart: ' + vertaal(st.error));
-        const s = await stats(j.jobid);
+        const s = await stats(jobid);
         r.weg = s.deletes || 0;
         r.over = s.transfers || 0;
         let limiet = t.maxWeg, reden = `de limiet van ${t.maxWeg}`;
@@ -396,7 +412,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
         const over = r.weg > limiet;
         if (over && r.gepland) return afronden('geweigerd', `De sync zou ${stuks(r.weg)} verwijderen, meer dan ${reden}. Ingeplande sync gestopt, niets gewijzigd.`);
         if (!r.gepland && r.weg > 0) {   // niets te verwijderen: niets te bevestigen. Een ingeplande sync wacht nooit op bevestiging, de limiet hierboven is dan de rem
-          try { r.lijsten = await vergelijk(bron, doel, t.checkers); } catch { /* lijst is extra */ }   // laat zien welke bestanden worden verwijderd (lukt het niet, dan blijft het bij het aantal)
+          try { r.lijsten = await vergelijkNu(); } catch { /* lijst is extra */ }   // laat zien welke bestanden worden verwijderd (lukt het niet, dan blijft het bij het aantal)
           if (r.gestopt) return afronden('gestopt', 'Gestopt. Er is niets gewijzigd.');
           r.fase = 'bevestigen';
           r.overLimiet = over;
@@ -430,20 +446,19 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
         const tabel = t.bwNacht ? `07:00,${t.bwMBs}M 23:00,off` : `${t.bwMBs}M`;
         try { await rc('core/bwlimit', { rate: tabel }); r.bwGezet = true; } catch (e) { log('Snelheidslimiet instellen mislukt:', e.message || e); }
       }
-      const j = await rc(t.modus === 'sync' ? 'sync/sync' : 'sync/copy', { srcFs: bron, dstFs: doel, _async: true, _filter: filter, _config: config });
-      r.jobid = j.jobid;
+      await startJob(r, t.modus === 'sync' ? 'sync/sync' : 'sync/copy', { srcFs: bron, dstFs: doel, _filter: filter, _config: config });
       await bewaarActief();
       await volgJob(r);
       if (r.soort === 'start' && t.controleer && r.jobSucces && !r.gestopt && !r.jobOnbekend) {   // optioneel: na afloop bron en doel vergelijken
         try {
           r.fase = 'vergelijken';
-          const l = await vergelijk(bron, doel, t.checkers);
+          const l = await vergelijkNu();
           r.controle = { ontbreekt: l.tel.nieuw, anders: l.tel.anders, leesfouten: l.tel.leesfouten };
         } catch (e) { r.controle = { fout: e.message || String(e) }; }
         r.fase = 'bezig';
       }
       if (r.soort === 'proef' && r.status !== 'mislukt' && !r.gestopt) {
-        try { r.lijsten = await vergelijk(bron, doel, t.checkers); } catch { /* lijst is extra */ }
+        try { r.lijsten = await vergelijkNu(); } catch { /* lijst is extra */ }
       }
       if (r.fase !== 'klaar') eindVanJob(r);
     } catch (e) {
@@ -495,6 +510,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
         if (status === 'gelukt') status = 'fouten';
       } else uitleg += '. Controle achteraf: alles komt overeen.';
     }
+    if (r.zonderLinks) uitleg += `${uitleg.endsWith('.') ? '' : '.'} Symlinks overgeslagen: het bestandssysteem van het doel ondersteunt ze niet.`;
     afronden(status, uitleg);
   }
   const stuks = n => n === 1 ? '1 bestand' : `${(n || 0).toLocaleString('nl-NL')} bestanden`;
@@ -685,7 +701,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
     if (!plek) throw fout(404, 'Locatie niet gevonden');
     const pad = schoonPad(q.get('pad'));
     const r = await rc('operations/list', { fs: plek.id, remote: pad, opt: { noMimeType: true } }, 120000);
-    const items = (r.list || []).map(x => ({ naam: x.Name, pad: x.Path, map: !!x.IsDir, grootte: x.Size, tijd: x.ModTime }));
+    const items = (r.list || []).map(x => ({ naam: plek.lokaal && x.Name.endsWith(LINK_EXT) ? x.Name.slice(0, -LINK_EXT.length) : x.Name, pad: x.Path, map: !!x.IsDir, grootte: x.Size, tijd: x.ModTime }));
     return { plek: plek.id, alleenLezen: !!plek.alleenLezen, items };
   }
 
@@ -791,9 +807,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       };
       (async () => {   // loopt op de achtergrond door
         try {
-          const j = await rc('sync/copy', { srcFs: fsVoor(plek, PRULLENBAK + '/' + map), dstFs: plek.id, _async: true, _config: { IgnoreExisting: true, Transfers: STANDAARD.transfers, Checkers: STANDAARD.checkers } });
-          r.jobid = j.jobid;
-          if (r.gestopt) await rc('job/stop', { jobid: j.jobid }).catch(() => {});
+          await startJob(r, 'sync/copy', { srcFs: fsVoor(plek, PRULLENBAK + '/' + map), dstFs: plek.id, ...(plek.zonderLinks ? { _filter: { ExcludeRule: ['*' + LINK_EXT] } } : {}), _config: { IgnoreExisting: true, Transfers: STANDAARD.transfers, Checkers: STANDAARD.checkers } });
           await bewaarActief();
           await volgJob(r);
           if (r.fase !== 'klaar') eindVanJob(r);

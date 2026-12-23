@@ -1,3 +1,11 @@
+## 1.2.0 (2026-12-23)
+
+- Symlinks gaan voortaan mee in elke back-up en worden ook weer teruggezet, lokaal en via cloudopslag. Voorheen werden ze stil overgeslagen, waardoor bijvoorbeeld certificaten na het terugzetten ontbraken. Kan de doelschijf geen symlinks bewaren (exFAT of FAT), dan staat dat bij het resultaat.
+- Herstel: wie meteen na Start op Stop drukte, zag "gestopt" terwijl de taak toch doorliep.
+- Herstel: een beschadigd accountbestand maakte het mogelijk om een nieuw account aan te maken. Dat wordt nu geweigerd, met een duidelijke melding.
+- Herstel: een geslaagde Dry run kon in een zeldzaam geval aan de verkeerde taak worden gekoppeld.
+- Elke nieuwe versie wordt nu getest met de echte rclone in het image, heen en terug.
+
 ## 1.1.5 (2026-12-22)
 
 - De favicon (tabblad in de browser) heeft geen achtergrond meer en toont het schild groter. Het schild op het iPhone-icoon is groter. Dat icoon en de app-iconen houden hun lichte achtergrond.
