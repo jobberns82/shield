@@ -295,6 +295,16 @@
   .voet .uitlog:hover { color: var(--text); opacity: 1; border: none; background: transparent; }
   .voet .thema { order: 2; }
 
+  /* tweestapsverificatie */
+  .tfaLabel { display: block; font-size: 0.85rem; color: var(--muted); margin: 14px 0 6px; }
+  #tfaForm input:not([type=checkbox]) { width: 100%; padding: 9px 12px; }
+  .tfaUitleg { margin-bottom: 4px; }
+  .tfaQr { width: 188px; height: 188px; margin: 10px auto 4px; border-radius: 8px; overflow: hidden; background: #fff; }
+  .tfaQr svg { display: block; width: 100%; height: 100%; }
+  .tfaSleutel { font: 13px ui-monospace, Menlo, monospace !important; text-align: center; word-break: break-all; user-select: all; color: var(--text) !important; }
+  .tfaHerstel { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font: 14px ui-monospace, Menlo, monospace; padding: 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; user-select: all; }
+  #tfaForm .actions { margin-top: 16px; }
+
   /* remotes: lokaal links, cloud rechts */
   #remotesLijst { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
   .remkop { font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0 0 4px; }

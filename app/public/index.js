@@ -121,6 +121,47 @@ function vraag(titel, tekst, jaLabel, gevaarlijk) {
   });
 }
 
+/* ---------- Tweestapsverificatie ---------- */
+let tfaAan = false;
+function tfaVenster({ titel, ja, inhoud, verstuur, nee = true }) {
+  $('tfaTitel').textContent = titel; $('tfaJa').textContent = ja; $('tfaFout').textContent = '';
+  $('tfaNee').style.display = nee ? '' : 'none';
+  $('tfaInhoud').replaceChildren(...inhoud);
+  $('tfaForm').onsubmit = async e => { e.preventDefault(); $('tfaFout').textContent = ''; try { await verstuur(); } catch (err) { $('tfaFout').textContent = err.message; } };
+  $('tfaNee').onclick = () => $('tfaVenster').classList.remove('open');
+  $('tfaVenster').classList.add('open');
+  const eerste = $('tfaInhoud').querySelector('input'); if (eerste) setTimeout(() => eerste.focus(), 0);
+}
+function tfaEl(tag, klasse, ...kinderen) { const n = document.createElement(tag); if (klasse) n.className = klasse; n.append(...kinderen); return n; }
+function tfaVeld(label, naam, extra = {}) { const i = tfaEl('input'); i.name = naam; Object.assign(i, extra); return [tfaEl('label', 'tfaLabel', label), i]; }
+async function tfaStatus() {
+  try { tfaAan = (await api('api/tfa')).aan; } catch (e) { return; }
+  $('tfaTekst').textContent = tfaAan ? 'Tweestapsverificatie staat aan: bij het inloggen vraagt Shield ook om een code uit je authenticator-app.' : 'Tweestapsverificatie staat uit. Met een code uit een authenticator-app log je veiliger in.';
+  $('tfaBtn').textContent = tfaAan ? 'Tweestapsverificatie uitzetten…' : 'Tweestapsverificatie aanzetten…';
+}
+function tfaHerstelcodes(codes) {
+  tfaVenster({ titel: 'Bewaar je herstelcodes', ja: 'Klaar', nee: false,
+    inhoud: [tfaEl('p', 'tfaUitleg', 'Heb je je telefoon niet bij de hand, dan log je met een van deze codes in. Elke code werkt één keer. Bewaar ze ergens veilig, bijvoorbeeld in Notities.'), tfaEl('div', 'tfaHerstel', ...codes.map(c => tfaEl('span', '', c)))],
+    verstuur: async () => { $('tfaVenster').classList.remove('open'); await tfaStatus(); } });
+}
+async function tfaAanzetten() {
+  const r = await api('api/tfa/start', {});
+  const svg = new DOMParser().parseFromString(r.qr, 'image/svg+xml').documentElement;
+  const qr = tfaEl('div', 'tfaQr'); qr.append(document.importNode(svg, true));
+  const veld = tfaVeld('Code uit de app', 'code', { inputMode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456' });
+  tfaVenster({ titel: 'Tweestapsverificatie aanzetten', ja: 'Aanzetten',
+    inhoud: [tfaEl('p', 'tfaUitleg', 'Scan de QR-code met je telefoon. Staat Wachtwoorden of een authenticator-app klaar, dan voegt die de code toe. Vul daarna de 6 cijfers in.'), qr, tfaEl('p', 'tfaSleutel', r.secret), ...veld],
+    verstuur: async () => { const x = await api('api/tfa/aan', { code: veld[1].value }); tfaHerstelcodes(x.herstel); } });
+}
+function tfaUitzetten() {
+  const ww = tfaVeld('Wachtwoord', 'wachtwoord', { type: 'password', autocomplete: 'current-password' });
+  const code = tfaVeld('Code of herstelcode', 'code', { autocomplete: 'one-time-code' });
+  tfaVenster({ titel: 'Tweestapsverificatie uitzetten', ja: 'Uitzetten', inhoud: [...ww, ...code],
+    verstuur: async () => { await api('api/tfa/uit', { wachtwoord: ww[1].value, code: code[1].value }); $('tfaVenster').classList.remove('open'); await tfaStatus(); } });
+}
+$('tfaBtn').addEventListener('click', () => (tfaAan ? tfaUitzetten() : tfaAanzetten().catch(e => alert(e.message))));
+tfaStatus();
+
 /* ---------- Locaties ---------- */
 let locaties = [];
 let remoteInfo = {};

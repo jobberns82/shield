@@ -1,3 +1,10 @@
+## 1.3.0 (2026-12-24)
+
+- Tweestapsverificatie met een code uit een authenticator-app (bijvoorbeeld Wachtwoorden op de iPhone). Aanzetten bij Instellingen › Account: scan de QR-code, vul de code in en bewaar de 8 herstelcodes
+- Bij het inloggen vraagt Shield na het wachtwoord om de code. Een herstelcode werkt ook, één keer per code. Met "Onthoud dit apparaat 30 dagen" vraagt Shield op dat apparaat niet steeds opnieuw
+- Uitzetten kan alleen met wachtwoord én een code of herstelcode. Een foute code telt mee voor het limiet op mislukte pogingen
+- Staat in `tfa.json` in de datamap. Is dat bestand onleesbaar, dan start Shield niet in plaats van de tweede stap stilletjes over te slaan. Geen telefoon en geen herstelcodes: verwijder `tfa.json` en herstart
+
 ## 1.2.0 (2026-12-23)
 
 - Symlinks gaan voortaan mee in elke back-up en worden ook weer teruggezet, lokaal en via cloudopslag. Voorheen werden ze stil overgeslagen, waardoor bijvoorbeeld certificaten na het terugzetten ontbraken. Kan de doelschijf geen symlinks bewaren (exFAT of FAT), dan staat dat bij het resultaat.

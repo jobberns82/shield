@@ -11,8 +11,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { qrSvg } = require('./qr.js');
 
-const VERSIE = '1.2.0';
+const VERSIE = '1.3.0';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',
@@ -94,6 +95,65 @@ function koekjes(req) {
   }
   return uit;
 }
+/* ---------- Tweestapsverificatie: code uit een authenticator-app (TOTP) ---------- */
+// Staat los van het account, in tfa.json in de datamap. Een onleesbaar bestand telt nooit als "staat uit".
+const tfaPad = path.join(CFG.data, 'tfa.json');
+let tfa = null;   // { secret, last, v, herstel: [hash] }
+try { tfa = JSON.parse(fs.readFileSync(tfaPad, 'utf8')); if (!tfa.secret || !Array.isArray(tfa.herstel)) throw new Error('onvolledig'); } catch (e) {
+  if (e.code !== 'ENOENT') { console.error(`${tfaPad} is niet leesbaar (${e.message}). Verwijder het bestand om tweestapsverificatie uit te zetten. Gestopt.`); process.exit(1); }
+  tfa = null;
+}
+let wachtendeTfa = null;
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const naarBase32 = buf => { let bits = '', uit = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i < bits.length; i += 5) uit += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]; return uit; };
+const vanBase32 = t => { let bits = ''; for (const ch of t) bits += B32.indexOf(ch).toString(2).padStart(5, '0'); const o = []; for (let i = 0; i + 8 <= bits.length; i += 8) o.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(o); };
+function totp(geheim, stap) {
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(stap));
+  const h = crypto.createHmac('sha1', vanBase32(geheim)).update(msg).digest(), o = h[19] & 15;
+  return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0');
+}
+// geeft de tijdstap terug als de code klopt en nog niet gebruikt is, anders 0
+function codeStap(geheim, code, laatste) {
+  const c = String(code || '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(c)) return 0;
+  const nu = Math.floor(Date.now() / 30000);
+  for (let st = nu - 1; st <= nu + 1; st++) if (st > (laatste || 0) && gelijk(totp(geheim, st), c)) return st;
+  return 0;
+}
+const normHerstel = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const hashHerstel = c => crypto.createHash('sha256').update(normHerstel(c)).digest('hex');
+function nieuweHerstelcodes() {
+  const alfa = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 8 }, () => { let c = ''; for (const b of crypto.randomBytes(10)) c += alfa[b % alfa.length]; return c.slice(0, 5) + '-' + c.slice(5); });
+}
+function bewaarTfa() {
+  if (!tfa) { fs.rmSync(tfaPad, { force: true }); return; }
+  fs.writeFileSync(tfaPad + '.tmp', JSON.stringify(tfa) + '\n', { mode: 0o600 });
+  fs.renameSync(tfaPad + '.tmp', tfaPad);
+}
+// controleert een code of herstelcode; een herstelcode werkt maar één keer
+function tweedeStapOk(invoer) {
+  if (!tfa) return true;
+  const st = codeStap(tfa.secret, invoer, tfa.last);
+  if (st) { tfa.last = st; bewaarTfa(); return true; }
+  const i = normHerstel(invoer).length === 10 ? tfa.herstel.indexOf(hashHerstel(invoer)) : -1;
+  if (i >= 0) { tfa.herstel.splice(i, 1); bewaarTfa(); return true; }
+  return false;
+}
+// "onthoud dit apparaat": een ondertekend koekje, gekoppeld aan deze keer aanzetten (v)
+const apparaatSig = data => crypto.createHmac('sha256', SLEUTEL).update('apparaat.' + data).digest('base64url');
+function apparaatOk(waarde) {
+  if (!tfa || !waarde) return false;
+  const d = String(waarde).split('.');
+  if (d.length !== 3 || d[0] !== tfa.v || !(Number(d[1]) > Date.now())) return false;
+  return gelijk(apparaatSig(d[0] + '.' + d[1]), d[2]);
+}
+const APPARAAT_DAGEN = 30;
+function zetApparaat(req, res) {
+  const data = `${tfa.v}.${Date.now() + APPARAAT_DAGEN * 864e5}`;
+  const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', [res.getHeader('Set-Cookie'), `sh_apparaat=${data}.${apparaatSig(data)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APPARAAT_DAGEN * 86400}${veilig}`].flat().filter(Boolean));
+}
 const ingelogd = req => geldigeSessie(koekjes(req).sh_sessie);
 const pogingen = new Map();   // sleutel -> tijdstippen van mislukte pogingen
 const ipVan = req => (req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.socket.remoteAddress || '?').toString();
@@ -145,6 +205,37 @@ function bestand(res, url) {
 }
 
 const eigen = {
+  'GET /api/tfa': async () => ({ aan: !!tfa }),
+  'POST /api/tfa/start': async (req, q, b) => {
+    if (tfa) throw fout(409, 'Tweestapsverificatie staat al aan');
+    wachtendeTfa = naarBase32(crypto.randomBytes(20));
+    const uri = 'otpauth://totp/Shield:' + encodeURIComponent(account.gebruiker) + '?secret=' + wachtendeTfa + '&issuer=Shield';
+    return { secret: wachtendeTfa, qr: qrSvg(uri) };
+  },
+  'POST /api/tfa/aan': async (req, q, b) => {
+    if (tfa) throw fout(409, 'Tweestapsverificatie staat al aan');
+    if (!wachtendeTfa) throw fout(400, 'Begin opnieuw met instellen');
+    if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
+    const st = codeStap(wachtendeTfa, b.code, 0);
+    if (!st) { noteerFout(req); throw fout(400, 'De code klopt niet. Probeer de nieuwe code.'); }
+    const codes = nieuweHerstelcodes();
+    tfa = { secret: wachtendeTfa, last: st, v: crypto.randomBytes(6).toString('hex'), herstel: codes.map(hashHerstel) };
+    wachtendeTfa = null;
+    bewaarTfa();
+    log('Tweestapsverificatie aangezet vanaf', ipVan(req));
+    return { ok: true, herstel: codes };
+  },
+  'POST /api/tfa/uit': async (req, q, b) => {
+    if (!tfa) throw fout(409, 'Tweestapsverificatie staat niet aan');
+    if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
+    noteerFout(req);
+    // 403 en geen 401: bij 401 laadt de pagina opnieuw
+    if (!gelijk(hashVan(b.wachtwoord || '', account.zout), account.hash) || !tweedeStapOk(b.code)) { await wacht(600); throw fout(403, 'Wachtwoord of code klopt niet'); }
+    pogingen.delete(ipVan(req));
+    tfa = null; bewaarTfa();
+    log('Tweestapsverificatie uitgezet vanaf', ipVan(req));
+    return { ok: true };
+  },
   'GET /api/versie': async () => { const i = sync.aan ? await Promise.resolve().then(() => sync.routes['GET /api/sync/info']()).catch(() => ({})) : {}; return { app: VERSIE, rclone: i.versie || null }; },
 };
 
@@ -166,9 +257,14 @@ async function afhandelen(req, res) {
       await wacht(600);
       throw fout(401, 'Gebruikersnaam of wachtwoord onjuist');
     }
+    if (tfa && !apparaatOk(koekjes(req).sh_apparaat)) {
+      if (!String(b.code || '').trim()) { const e = fout(401, 'Vul de code uit je authenticator-app in.'); e.need2fa = true; throw e; }   // wachtwoord klopt: geen mislukte poging
+      if (!tweedeStapOk(b.code)) { noteerFout(req); log('Mislukte code vanaf', ip); await wacht(600); throw fout(401, 'De code klopt niet. Probeer de nieuwe code.'); }
+    }
     pogingen.delete(ip);
     const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+    if (tfa && b.onthoud === true && String(b.code || '').trim()) zetApparaat(req, res);
     log('Ingelogd vanaf', ip);
     return stuurJson(res, 200, { ok: true });
   }
@@ -211,7 +307,7 @@ const server = http.createServer((req, res) => {
   afhandelen(req, res).catch(e => {
     const code = e instanceof Fout ? e.code : 500;
     if (code >= 500) log('Fout:', e.stack || e.message);
-    if (!res.headersSent) stuurJson(res, code, { fout: e instanceof Fout ? e.message : leesbaar(e) });
+    if (!res.headersSent) stuurJson(res, code, { fout: e instanceof Fout ? e.message : leesbaar(e), ...(e.need2fa ? { need2fa: true } : {}) });
     else res.end();
   });
 });

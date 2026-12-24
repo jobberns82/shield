@@ -203,5 +203,36 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   r = await api('/api/sync/reservekopie', { kopie }); ok(r.d.bijgewerkt === 1 && (await api('/api/sync/taken')).d.taken.length === 2, 'tweede keer terugzetten maakt geen dubbele taken');
   r = await api('/api/sync/reservekopie', { kopie: { ...kopie, taken: [kopie.taken[0], { naam: 'x', vanLoc: 'a', naarLoc: 'b', vanPad: '../..' }] } }); ok(r.s === 400 && (await api('/api/sync/taken')).d.taken.length === 2, 'ongeldige reservekopie wijzigt niets');
   r = await api('/api/sync/reservekopie', { kopie: { taken: [] } }); ok(r.s === 400, 'ander bestand geweigerd');
+  // tweestapsverificatie
+  {
+    const crypto = require('crypto'); const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const dec = tx => { let bits = ''; for (const c of tx) bits += B32.indexOf(c).toString(2).padStart(5, '0'); const o = []; for (let i = 0; i + 8 <= bits.length; i += 8) o.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(o); };
+    const totp = (g, st) => { const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(st)); const h = crypto.createHmac('sha1', dec(g)).update(m).digest(), o = h[19] & 15; return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0'); };
+    ok(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1) === '287082', 'TOTP volgt het RFC 6238-voorbeeld');
+    const nu = () => Math.floor(Date.now() / 30000);
+    const post = (u, b, cookie) => fetch(B + u, { method: 'POST', headers: { 'X-SH': '1', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(b) });
+    const sessie = koek;
+    let x = await (await post('/api/tfa/start', {}, sessie)).json(); const geheim = x.secret;
+    ok(/^[A-Z2-7]{32}$/.test(geheim) && /<svg/.test(x.qr), 'start geeft sleutel en QR-code');
+    x = await post('/api/tfa/aan', { code: '000000' }, sessie); ok(x.status === 400, 'aanzetten met een foute code mislukt');
+    x = await post('/api/tfa/aan', { code: totp(geheim, nu()) }, sessie); const herstel = (await x.json()).herstel; ok(x.status === 200 && herstel.length === 8, 'aanzetten met de juiste code geeft 8 herstelcodes');
+    const login = b => fetch(B + '/api/inloggen', { method: 'POST', headers: b.cookie ? { Cookie: b.cookie } : {}, body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12', ...b.body }) });
+    let l = await login({}); let ld = await l.json(); ok(l.status === 401 && ld.need2fa === true, 'inloggen zonder code vraagt om de code');
+    l = await login({ body: { code: '123456' } }); ok(l.status === 401 && !(await l.json()).need2fa, 'inloggen met een foute code mislukt');
+    l = await login({ body: { code: totp(geheim, nu()) } }); ok(l.status === 401, 'dezelfde code (al gebruikt bij het aanzetten) werkt niet nog eens');
+    l = await login({ body: { code: herstel[0].toUpperCase(), onthoud: true } }); const koeken = l.headers.getSetCookie().map(c => c.split(';')[0]);
+    ok(l.status === 200 && koeken.length === 2, 'herstelcode werkt en onthoudt het apparaat');
+    l = await login({ body: { code: herstel[0] } }); ok(l.status === 401, 'een herstelcode werkt maar één keer');
+    const apparaat = koeken.find(c => c.startsWith('sh_apparaat='));
+    l = await login({ cookie: apparaat }); ok(l.status === 200, 'onthouden apparaat: geen code nodig');
+    l = await login({ cookie: apparaat + 'x' }); ok(l.status === 401, 'een aangepast apparaatkoekje werkt niet');
+    x = await post('/api/tfa/uit', { wachtwoord: 'fout', code: herstel[1] }, sessie); ok(x.status === 403, 'uitzetten met een fout wachtwoord mislukt');
+    x = await post('/api/tfa/uit', { wachtwoord: 'geheim12', code: '000000' }, sessie); ok(x.status === 403, 'uitzetten met een foute code mislukt');
+    x = await post('/api/tfa/uit', { wachtwoord: 'geheim12', code: herstel[1] }, sessie); ok(x.status === 200, 'uitzetten met wachtwoord en herstelcode');
+    l = await login({}); ok(l.status === 200, 'daarna weer inloggen zonder code');
+    x = await post('/api/tfa/start', {}, sessie); const g2 = (await x.json()).secret; x = await post('/api/tfa/aan', { code: totp(g2, nu()) }, sessie); ok(x.status === 200, 'opnieuw aanzetten');
+    l = await login({ cookie: apparaat }); ok(l.status === 401, 'na opnieuw aanzetten werkt het oude apparaatkoekje niet meer');
+    x = await post('/api/tfa/uit', { wachtwoord: 'geheim12', code: totp(g2, nu() + 1) }, sessie); ok(x.status === 200, 'weer uitgezet, de tests daarna lopen zonder code');
+  }
   console.log(fouten ? fouten + ' FOUTEN' : 'ALLES OK'); process.exit(fouten ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
