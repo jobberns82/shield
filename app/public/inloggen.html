@@ -6,9 +6,9 @@
 <title>Inloggen · Shield</title>
 <meta name="theme-color" content="#e9edf6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c101b" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="favicon.png?v=1.3.0" type="image/png" sizes="64x64">
-<link rel="icon" href="favicon.ico?v=1.3.0" sizes="any">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3.0">
+<link rel="icon" href="favicon.png?v=1.4.0" type="image/png" sizes="64x64">
+<link rel="icon" href="favicon.ico?v=1.4.0" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.4.0">
 <link rel="manifest" href="manifest.webmanifest">
 <script>try{var t=JSON.parse(localStorage.getItem('shield_thema'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <link rel="stylesheet" href="index.css">
@@ -25,6 +25,7 @@
   .loginkaart label { display: block; font-size: 0.85rem; color: var(--muted); margin: 14px 0 6px; }
   .loginkaart input { width: 100%; padding: 9px 12px; }
   .loginkaart button { width: 100%; margin-top: 18px; padding: 9px; }
+  .loginkaart #pkLogin { margin-top: 10px; }
   .loginkaart .onthoud { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text); }
   .loginkaart .onthoud input { width: auto; padding: 0; margin: 0; }
 </style>
@@ -50,10 +51,12 @@
     </div>
     <div id="herhaalVak" style="display:none"><label for="herhaal">Wachtwoord herhalen</label><input type="password" id="herhaal" autocomplete="new-password"></div>
     <button class="primary" type="submit" id="loginBtn">Inloggen</button>
+    <button type="button" class="pk-login" id="pkLogin" hidden>Inloggen met passkey</button>
     <div class="msg" id="loginMsg"></div>
   </form>
   <div class="login-voet"><div class="loginversie" id="loginVersie"></div><div class="thema" role="group" aria-label="Dag- en nachtmodus"><button data-t="auto" title="Volgt de systeeminstelling">Auto</button><button data-t="light" title="Licht">☀︎</button><button data-t="dark" title="Donker">☾</button></div></div>
 </div>
+<script src="passkey-ui.js?v=1.4.0"></script>
 <script>
 const $ = id => document.getElementById(id);
 function zetThema(t) {
@@ -66,12 +69,18 @@ document.querySelectorAll('.thema button').forEach(b => b.addEventListener('clic
 fetch('api/inloggen-versie', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.app) $('loginVersie').textContent = 'Shield ' + d.app; if (d && d.registreren) zetRegistreren(); }).catch(() => {});
 let registreren = false;
 function zetRegistreren() {
-  registreren = true;
+  registreren = true; $('pkLogin').hidden = true;
   $('loginHint').textContent = 'Maak een account aan om te beginnen.';
   $('loginBtn').textContent = 'Account aanmaken';
   $('herhaalVak').style.display = ''; $('herhaal').required = true;
   $('wachtwoord').autocomplete = 'new-password'; $('wachtwoord').minLength = 8;
 }
+const passkeys = passkeyUi({ app: 'Shield', post: async (pad, body) => {
+  const r = await fetch('api/' + pad, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SH': '1' }, body: JSON.stringify(body), credentials: 'same-origin' });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.fout || 'Inloggen is mislukt'); return d;
+} });
+passkeys.koppel($('pkLogin'), { klaar: () => { if (location.pathname.endsWith('inloggen.html')) location.href = './'; else location.reload(); }, fout: t => { $('loginMsg').className = t ? 'msg bad' : 'msg'; $('loginMsg').textContent = t; } });
+passkeys.toon($('pkLogin'));
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (registreren && $('wachtwoord').value !== $('herhaal').value) { $('loginMsg').className = 'msg bad'; $('loginMsg').textContent = 'De wachtwoorden komen niet overeen.'; return; }

@@ -234,5 +234,38 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
     l = await login({ cookie: apparaat }); ok(l.status === 401, 'na opnieuw aanzetten werkt het oude apparaatkoekje niet meer');
     x = await post('/api/tfa/uit', { wachtwoord: 'geheim12', code: totp(g2, nu() + 1) }, sessie); ok(x.status === 200, 'weer uitgezet, de tests daarna lopen zonder code');
   }
+  // passkeys: een nagebouwd apparaat met een echte sleutel
+  {
+    const crypto = require('crypto'), A = 'https://shield.voorbeeld.nl', H = 'shield.voorbeeld.nl';
+    const sha = d => crypto.createHash('sha256').update(d).digest(), b64 = b => Buffer.from(b).toString('base64url');
+    const maak = () => crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }), k = maak(), ander = maak(), id = crypto.randomBytes(20);
+    const stuur = async (u, b, cookie, origin = A) => { const r = await fetch(B + u, { method: 'POST', headers: { 'X-SH': '1', Origin: origin, 'CF-Connecting-IP': '10.9.0.1', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(b) }); return { s: r.status, d: await r.json(), c: r.headers.getSetCookie().map(x => x.split(';')[0]).join('; ') }; };
+    const auth = (host, vlag, teller) => { const t = Buffer.alloc(5); t[0] = vlag; t.writeUInt32BE(teller, 1); return Buffer.concat([sha(host), t]); };
+    const client = (type, challenge, origin) => Buffer.from(JSON.stringify({ type, challenge, origin }));
+    const zet = async (o = {}) => {
+      const st = await stuur('/api/passkeys/start', { wachtwoord: o.ww || 'geheim12' }, koek); if (st.s !== 200) return st.s;
+      const len = Buffer.alloc(2); len.writeUInt16BE(id.length);
+      return (await stuur('/api/passkeys/nieuw', { id: b64(id), alg: -7, naam: 'Test', sleutel: b64(k.publicKey.export({ format: 'der', type: 'spki' })), client: b64(client('webauthn.create', st.d.challenge, o.origin || A)), auth: b64(Buffer.concat([auth(o.host || H, o.vlag || 0x45, 0), Buffer.alloc(16), len, id])) }, koek, o.origin || A)).s;
+    };
+    const antwoord = async (o = {}) => {
+      const ch = (await stuur('/api/passkey/vraag', { host: H })).d.challenge, c = client('webauthn.get', ch, o.origin || A), a = auth(o.host || H, o.vlag || 5, 0);
+      return { id: b64(id), client: b64(c), auth: b64(a), handtekening: b64(crypto.sign('sha256', Buffer.concat([a, sha(c)]), (o.met || k).privateKey)) };
+    };
+    ok((await stuur('/api/passkeys/start', { wachtwoord: 'geheim12' })).s === 401, 'passkey toevoegen zonder inlog geweigerd');
+    ok(await zet({ ww: 'fout' }) === 403, 'passkey toevoegen met fout wachtwoord geweigerd');
+    ok(await zet({ origin: 'http://shield.voorbeeld.nl' }) === 400, 'passkey zonder https geweigerd');
+    ok(await zet({ host: 'nep.example' }) === 400, 'passkey voor ander domein geweigerd');
+    ok(await zet({ vlag: 0x41 }) === 400, 'passkey zonder controle door het apparaat geweigerd');
+    ok(await zet() === 200, 'passkey toevoegen');
+    ok((await stuur('/api/passkey/vraag', { host: H })).d.kan === true && (await stuur('/api/passkey/vraag', { host: '192.168.1.2' })).d.kan === false, 'knop alleen voor het eigen adres');
+    const goed = await antwoord(), in1 = await stuur('/api/passkey/inloggen', goed);
+    ok(in1.s === 200 && /sh_sessie=/.test(in1.c), 'inloggen met passkey');
+    ok((await fetch(B + '/api/tfa', { headers: { Cookie: in1.c } })).status === 200, 'de sessie werkt');
+    ok((await stuur('/api/passkey/inloggen', goed)).s === 403, 'hetzelfde antwoord nog eens geweigerd');
+    for (const [naam, o] of [['verkeerde sleutel', { met: ander }], ['ander adres', { origin: 'https://nep.example' }], ['ander domein', { host: 'nep.example' }], ['zonder controle', { vlag: 1 }]]) { const r = await stuur('/api/passkey/inloggen', await antwoord(o)); ok(r.s === 403 && !r.c, 'passkey geweigerd: ' + naam); }
+    for (let i = 0; i < 8; i++) await stuur('/api/passkey/inloggen', {});
+    ok((await stuur('/api/passkey/inloggen', {})).s === 429, 'limiet op passkeypogingen');
+    ok((await stuur('/api/passkeys/weg', { id: b64(id) }, koek)).s === 200 && (await stuur('/api/passkey/vraag', { host: H })).d.kan === false, 'passkey verwijderen');
+  }
   console.log(fouten ? fouten + ' FOUTEN' : 'ALLES OK'); process.exit(fouten ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

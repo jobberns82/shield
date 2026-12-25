@@ -12,8 +12,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { qrSvg } = require('./qr.js');
+const maakPasskeys = require('./passkey.js');
 
-const VERSIE = '1.3.0';
+const VERSIE = '1.4.0';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',
@@ -97,6 +98,7 @@ function koekjes(req) {
 }
 /* ---------- Tweestapsverificatie: code uit een authenticator-app (TOTP) ---------- */
 // Staat los van het account, in tfa.json in de datamap. Een onleesbaar bestand telt nooit als "staat uit".
+const passkeys = maakPasskeys({ map: CFG.data });
 const tfaPad = path.join(CFG.data, 'tfa.json');
 let tfa = null;   // { secret, last, v, herstel: [hash] }
 try { tfa = JSON.parse(fs.readFileSync(tfaPad, 'utf8')); if (!tfa.secret || !Array.isArray(tfa.herstel)) throw new Error('onvolledig'); } catch (e) {
@@ -173,7 +175,7 @@ setInterval(() => {   // oude pogingen opruimen, zodat de lijst niet blijft groe
 }, 5 * 60 * 1000).unref();
 const noteerFout = req => { for (const k of sleutelsVoor(req)) pogingen.set(k, [...(pogingen.get(k) || []), Date.now()]); };
 const wacht = ms => new Promise(r => setTimeout(r, ms));
-const OPENBAAR = new Set(['/inloggen.html', '/index.css', '/shield.css', '/favicon.ico', '/favicon.png', '/apple-touch-icon.png', '/logo.svg', '/logo-kop.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/sw.js']);
+const OPENBAAR = new Set(['/inloggen.html', '/index.css', '/shield.css', '/favicon.ico', '/favicon.png', '/apple-touch-icon.png', '/logo.svg', '/logo-kop.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/sw.js', '/passkey-ui.js']);
 
 function stuurJson(res, code, data) {
   res.writeHead(code, { ...KOPPEN, 'Content-Type': 'application/json; charset=utf-8' });
@@ -268,6 +270,19 @@ async function afhandelen(req, res) {
     log('Ingelogd vanaf', ip);
     return stuurJson(res, 200, { ok: true });
   }
+  if (sleutel === 'POST /api/passkey/vraag') { const b = await leesJson(req); return stuurJson(res, 200, { challenge: maakPasskeys.vraag(), kan: !!account && passkeys.heeft(b.host) }); }
+  if (sleutel === 'POST /api/passkey/inloggen') {   // het apparaat controleert Face ID, Touch ID of de toegangscode, dus er is geen aparte code nodig
+    if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
+    const b = await leesJson(req);
+    if (accountKapot) throw fout(503, ACCOUNT_KAPOT);
+    if (!account) throw fout(409, 'Er is nog geen account. Maak er eerst een aan.');
+    try { passkeys.inloggen(b); } catch (e) { if (!e.passkey) throw e; noteerFout(req); log('Mislukte passkey vanaf', ipVan(req)); await wacht(600); throw fout(403, e.message); }
+    pogingen.delete(ipVan(req));
+    const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+    log('Ingelogd met passkey vanaf', ipVan(req));
+    return stuurJson(res, 200, { ok: true });
+  }
   if (sleutel === 'POST /api/registreren') {
     if (req.headers['x-sh'] !== '1') throw fout(403, 'Niet toegestaan');
     const b = await leesJson(req);
@@ -277,6 +292,7 @@ async function afhandelen(req, res) {
     if (naam.length < 2 || naam.length > 64) throw fout(400, 'Kies een gebruikersnaam van 2 tot 64 tekens.');
     if (String(b.wachtwoord || '').length < 8) throw fout(400, 'Het wachtwoord moet minstens 8 tekens hebben.');
     maakAccount(naam, b.wachtwoord);
+    passkeys.wis();   // nieuw account na een reset: oude passkeys vervallen
     const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
     log('Account aangemaakt');
@@ -295,6 +311,19 @@ async function afhandelen(req, res) {
   if (!isIn) return stuurJson(res, 401, { fout: 'Niet ingelogd' });
   // wijzigende verzoeken moeten van onze eigen pagina komen
   if (req.method === 'POST' && req.headers['x-sh'] !== '1') return stuurJson(res, 403, { fout: 'Niet toegestaan' });
+  if (req.method === 'POST' && url.pathname.startsWith('/api/passkeys/')) {
+    const b = await leesJson(req), actie = url.pathname.slice(14);
+    try {
+      if (actie === 'lijst') return stuurJson(res, 200, { lijst: passkeys.lijst() });
+      if (actie === 'start') {
+        if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
+        if (!gelijk(hashVan(b.wachtwoord || '', account.zout), account.hash)) { noteerFout(req); await wacht(600); throw fout(403, 'Het wachtwoord klopt niet'); }   // 403 en geen 401: bij 401 laadt de pagina opnieuw
+        return stuurJson(res, 200, passkeys.start(account.gebruiker));
+      }
+      if (actie === 'nieuw') { passkeys.nieuw(b, req.headers.origin); log('Passkey toegevoegd vanaf', ipVan(req)); return stuurJson(res, 200, { ok: true }); }
+      if (actie === 'weg') { passkeys.weg(b.id); log('Passkey verwijderd vanaf', ipVan(req)); return stuurJson(res, 200, { ok: true }); }
+    } catch (e) { throw e.passkey ? fout(400, e.message) : e; }
+  }
   if (sleutel === 'GET /api/sync/bestand') return sync.stuurBestand(url.searchParams, res);   // een afbeelding, geen json
   if (req.method === 'POST' && url.pathname.startsWith('/api/rc/')) return stuurJson(res, 200, await sync.rcDoorgeven(url.pathname.slice(8), await leesJson(req)));
   const h = eigen[sleutel] || push.routes[sleutel] || sync.routes[sleutel];

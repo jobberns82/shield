@@ -162,6 +162,9 @@ function tfaUitzetten() {
 $('tfaBtn').addEventListener('click', () => (tfaAan ? tfaUitzetten() : tfaAanzetten().catch(e => alert(e.message))));
 tfaStatus();
 
+const passkeys = passkeyUi({ app: 'Shield', post: (pad, body) => api('api/' + pad, body), klas: { ja: 'primary' } });
+$('pkBtn').addEventListener('click', () => passkeys.beheer().catch(e => alert(e.message)));
+
 /* ---------- Locaties ---------- */
 let locaties = [];
 let remoteInfo = {};
