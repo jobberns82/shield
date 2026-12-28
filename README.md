@@ -8,15 +8,17 @@ Webinterface voor back-ups en synchronisatie naar lokale schijven en cloudopslag
 ## Functies
 
 - Taken: kopiëren (nooit verwijderen) of sync (doel gelijk aan bron), met Check, Dry run en Start.
-- Veiligheid: prullenbak, limiet op verwijderingen, bevestiging bij handmatige sync, geplande sync alleen na een eerdere Dry run.
-- Planning per taak (dagen en tijd), meldingen bij problemen, logboek, reservekopie van taken.
+- Veiligheid: prullenbak, instelbare verwijderlimiet, bevestiging bij een handmatige sync, geplande sync alleen na een eerdere Dry run en met prullenbak.
+- Planning per taak (dagen en tijd), pushmeldingen bij problemen, logboek, back-up van taken en instellingen.
+- Prullenbak: verwijderde en overschreven bestanden terugzetten of automatisch opruimen.
+- Beveiliging: één account met wachtwoord, tweestapsverificatie en passkeys.
 - Symlinks gaan mee, ook via cloudopslag (daar als `.rclonelink`-bestand). Zet ze daarom ook terug met Shield. Schijven met exFAT of FAT kunnen geen symlinks bewaren; daar worden ze overgeslagen.
 - Remotes beheren en bladeren in remotes en schijven.
 
 ## Installeren
 
 1. Zet `docker-compose.yml` op de server en pas de paden aan.
-2. Start de container. Het account maak je bij de eerste keer openen in de app aan.
+2. Start de container en open `http://<server>:5573`. Maak meteen het account aan: dat kan alleen de eerste keer, door wie de app als eerste opent.
 
 ## Lokale schijven
 
@@ -32,4 +34,4 @@ Elke koppeling onder `/mnt/<naam>` verschijnt vanzelf in Shield. Een schijf toev
 - `/config`: `rclone.conf` met de remotes.
 - `/data`: taken, logboek en instellingen.
 
-Wachtwoorden en tokens staan nooit in de repository.
+Bewaar van beide mappen een back-up. Wachtwoord vergeten: verwijder `account.json` (en `tfa.json`) uit `/data` en start de container opnieuw; taken en remotes blijven staan.

@@ -1,3 +1,17 @@
+## 2.0.0 (2026-12-28)
+
+- Nieuwe indeling, gelijk aan glassOS: menu links, dezelfde maten, marges en vlakken. Op een telefoon zit het menu achter een knop
+- Eén app in plaats van losse pagina's: Overzicht, Taken, Locaties, Verkenner, Prullenbak, Logboek en Instellingen. De lopende taak staat boven elke pagina
+- Een taak maken of bewerken heeft een eigen pagina. De planning staat daar direct zichtbaar
+- Verwijderlimiet kan uit. Een geplande sync gaat dan altijd door, ook bij veel verwijderingen. De prullenbak en een eerdere Dry run blijven verplicht, en een lege bron wordt nog steeds geweigerd
+- Wachtwoord wijzigen bij Instellingen. Andere apparaten worden daarbij uitgelogd
+- Prullenbak heeft een eigen pagina: bewaartermijn, terugzetten en opruimen
+- Verkenner kan verborgen bestanden tonen, handig om een back-up te controleren
+- Herstel: een taak die liep tijdens een herstart, verdwijnt niet meer stil. Hij staat in het logboek en geeft bij een geplande taak een melding
+- Logboek bewaart 200 regels in plaats van 50
+- Teksten algemener gemaakt, het voorbeeld voor de compose ook. Een bestaande installatie hoeft niets te wijzigen
+- Strenger beveiligingsbeleid in de browser: alleen de eigen scripts en stijlen
+
 ## 1.4.0 (2026-12-25)
 
 - Inloggen met een passkey (Face ID, Touch ID of toegangscode), zonder wachtwoord en code. Toevoegen bij Instellingen › Account › Passkeys, met je wachtwoord

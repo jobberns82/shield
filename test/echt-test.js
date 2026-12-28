@@ -27,7 +27,7 @@ async function draai(soort, taak) {
 }
 const linksKloppen = (wortel, wat) => { for (const [p, doel] of Object.entries(LINKS)) { let l = null; try { l = fs.readlinkSync(path.join(MAP, wortel, p)); } catch { /* geen symlink */ } ok(l === doel, `${wat}: ${p} -> ${l}`); } };
 (async () => {
-  for (let i = 0; ; i++) { try { await fetch(B + '/api/inloggen-versie'); break; } catch (e) { if (i > 30) throw e; await wacht(1000); } }
+  for (let i = 0; ; i++) { try { await fetch(B + '/api/sessie'); break; } catch (e) { if (i > 30) throw e; await wacht(1000); } }
   await api('/api/registreren', { gebruiker: 'test', wachtwoord: require('crypto').randomBytes(12).toString('hex') });
   for (let i = 0; i < 30 && !((await api('/api/sync/info')).lokaal || []).length; i++) await wacht(1000);
   ok((await draai('start', { metadata: true })).status === 'gelukt', 'sync met symlinks en rechten');

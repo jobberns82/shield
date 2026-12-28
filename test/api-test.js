@@ -10,7 +10,8 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
 (async () => {
   // inloggen
   let r0 = await fetch(B + '/api/sync/taken'); ok(r0.status === 401, 'API zonder inloggen geweigerd');
-  r0 = await fetch(B + '/'); ok((await r0.text()).includes('id="loginForm"'), 'pagina zonder inloggen toont de inlogpagina');
+  r0 = await fetch(B + '/'); ok((await r0.text()).includes('app.js') && !/unsafe-inline/.test(r0.headers.get('content-security-policy')), 'de app laadt, met een streng beveiligingsbeleid');
+  r0 = await (await fetch(B + '/api/sessie')).json(); ok(!r0.ingelogd && r0.registreren && !('gebruiker' in r0), 'sessie: nog geen account');
   r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12' }) }); ok(r0.status === 409, 'inloggen zonder account geweigerd');
   r0 = await fetch(B + '/api/registreren', { method: 'POST', headers: { 'X-SH': '1' }, body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'kort' }) }); ok(r0.status === 400, 'te kort wachtwoord geweigerd');
   r0 = await fetch(B + '/api/registreren', { method: 'POST', headers: { 'X-SH': '1' }, body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12' }) }); ok(r0.status === 200 && /sh_sessie=/.test(r0.headers.get('set-cookie') || ''), 'account aanmaken lukt en logt in');
@@ -18,7 +19,15 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'fout' }) }); ok(r0.status === 401, 'fout wachtwoord geweigerd');
   r0 = await fetch(B + '/api/inloggen', { method: 'POST', body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12' }) }); ok(r0.status === 200, 'inloggen lukt');
   koek = r0.headers.get('set-cookie').split(';')[0];
-  r0 = await fetch(B + '/', { headers: { Cookie: koek } }); ok((await r0.text()).includes('id="statusCard"'), 'ingelogd: hoofdpagina');
+  r0 = await (await fetch(B + '/api/sessie', { headers: { Cookie: koek } })).json(); ok(r0.ingelogd && r0.gebruiker === 'job' && !r0.registreren && r0.tfa === false, 'sessie: ingelogd');
+  { // wachtwoord wijzigen: andere sessies vervallen
+    let w = await api('/api/wachtwoord', { huidig: 'fout', nieuw: 'geheim123' }); ok(w.s === 403, 'wachtwoord wijzigen met een fout wachtwoord geweigerd');
+    w = await api('/api/wachtwoord', { huidig: 'geheim12', nieuw: 'kort' }); ok(w.s === 400, 'te kort nieuw wachtwoord geweigerd');
+    const oud = koek, zet = async (huidig, nieuw) => { const x = await fetch(B + '/api/wachtwoord', { method: 'POST', headers: { Cookie: koek, 'X-SH': '1' }, body: JSON.stringify({ huidig, nieuw }) }); koek = x.headers.get('set-cookie').split(';')[0]; return x.status; };
+    ok(await zet('geheim12', 'geheim123') === 200 && (await api('/api/sync/taken')).s === 200, 'wachtwoord gewijzigd, dit apparaat blijft ingelogd');
+    ok((await fetch(B + '/api/sync/taken', { headers: { Cookie: oud } })).status === 401, 'andere apparaten zijn uitgelogd');
+    await zet('geheim123', 'geheim12');
+  }
   await fake('reset');
   const t = (o) => ({ naam: 'T', vanLoc: '/mnt/Data', vanPad: 'Foto', naarLoc: '/mnt/Backup', naarPad: '', modus: 'copy', ...o });
   // veiligheid
@@ -50,6 +59,10 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   await api('/api/sync/bevestig', { id: run.id, ja: false }); run = await klaar(); st = await fake('starts'); ok(run.status === 'gestopt' && st.length === 1, 'boven de limiet niet bevestigd: niets gestart');
   await fake('reset'); await api('/api/sync/start', { soort: 'start', taak: t({ modus: 'sync', maxWeg: 5 }) }); run = await klaar(); await api('/api/sync/bevestig', { id: run.id, ja: true }); run = await klaar();
   st = await fake('starts'); ok(st.length === 2 && !st[1].dry && st[1].config.MaxDelete === 9, 'bewust bevestigd boven de limiet: MaxDelete = precies het aantal (9)');
+  // zonder limiet (-1): nog steeds bevestigen, maar nooit "boven de limiet"
+  await fake('weg', { weg: 44270 }); await fake('reset'); await api('/api/sync/start', { soort: 'start', taak: t({ modus: 'sync', maxWeg: -1, maxWegPct: 10 }) }); run = await klaar();
+  ok(run.fase === 'bevestigen' && !run.overLimiet, 'zonder verwijderlimiet: gewone bevestiging'); await api('/api/sync/bevestig', { id: run.id, ja: true }); run = await klaar();
+  st = await fake('starts'); ok(st.length === 2 && st[1].config.MaxDelete === -1, 'zonder verwijderlimiet: rclone krijgt MaxDelete -1 (uit)');
   await fake('weg', { weg: 2 });
   // percentagelimiet: 10% van de bestanden op het doel is minder dan 2
   await fake('reset');
@@ -147,13 +160,20 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
   await fake('reset'); await fake('weg', { weg: 9 });
   const overmorgen = new Date(morgen.getTime()); overmorgen.setDate(overmorgen.getDate() + 1);
   await api('/api/sync/__plantik', { nu: overmorgen.getTime() }); run = await klaar();
-  st = await fake('starts'); ok(run.status === 'geweigerd' && /Ingeplande sync gestopt/.test(run.uitleg) && st.every(x => x.dry), 'geplande sync boven de limiet stopt zonder iets te wijzigen');
+  st = await fake('starts'); ok(run.status === 'geweigerd' && /Geplande sync gestopt/.test(run.uitleg) && st.every(x => x.dry), 'geplande sync boven de limiet stopt zonder iets te wijzigen');
   await wacht(800); pu = await lees(); ok(pu.length === 1 && /niet gestart/.test(pu[0].titel) && /Gepland|Geplande/.test(pu[0].titel), 'mislukte geplande run geeft een melding: ' + (pu[0] && pu[0].titel));
   ps = await api('/api/push/status'); ok(ps.d.ongelezen >= 2 && ps.d.meldingen[0].soort === 'warn', 'meldingen in de lijst, ongelezen geteld');
   r = await api('/api/push/gelezen', {}); ok(r.d.ongelezen === 0, 'alles gelezen: teller op nul');
   r = await api('/api/push/afmelden', { endpoint: F.replace('localhost', '127.0.0.1') + '/__push/1' }); ok(r.d.abonnementen === 0, 'afmelden werkt');
   r = await api('/api/sync/taak', { taak: t({ naam: 'x', plan: { aan: true, dagen: [] } }) }); ok(r.s === 400, 'planning zonder dagen geweigerd');
   const l = (await api('/api/sync/taken')).d.taken; const g = l.find(x => x.naam === 'Gepland'); ok(g && g.volgende > Date.now(), 'volgende run berekend');
+  // dezelfde geplande sync zonder limiet gaat altijd door
+  await api('/api/sync/taak', { id: sid, taak: syncT({ plan: dagelijks, maxWeg: -1 }) }); await fake('weg', { weg: 44270 }); await fake('reset');
+  const daarna = new Date(overmorgen.getTime() + 864e5);
+  for (const x of (await api('/api/sync/taken')).d.taken) if (x.plan.aan && x.id !== sid) await api('/api/sync/taak', { id: x.id, taak: { ...x, plan: { ...x.plan, aan: false } } });
+  await api('/api/sync/__plantik', { nu: daarna.getTime() }); run = await klaar(); st = (await fake('starts')).filter((x) => !x.dry);
+  ok(run.gepland && run.status === 'gelukt' && st.length === 1 && st[0].config.MaxDelete === -1 && !!st[0].config.BackupDir, 'geplande sync zonder limiet gaat door bij 44.270 verwijderingen, met prullenbak');
+  await fake('weg', { weg: 2 });
   // prullenbak opruimen
   r = await api('/api/sync/prullenbak'); const bak = r.d.prullenbak.find(p => p.plek === '/mnt/Backup'); ok(bak && bak.mappen.length === 2 && !r.d.prullenbak.some(p => p.plek === '/mnt/Data'), 'prullenbak: alleen datum-mappen, geen alleen-lezen schijf');
   r = await api('/api/sync/prullenbak/opruim', { plek: '/mnt/Data', dagen: 0 }); ok(r.s === 400, 'opruimen op alleen-lezen geweigerd');
@@ -215,11 +235,12 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
     let x = await (await post('/api/tfa/start', {}, sessie)).json(); const geheim = x.secret;
     ok(/^[A-Z2-7]{32}$/.test(geheim) && /<svg/.test(x.qr), 'start geeft sleutel en QR-code');
     x = await post('/api/tfa/aan', { code: '000000' }, sessie); ok(x.status === 400, 'aanzetten met een foute code mislukt');
-    x = await post('/api/tfa/aan', { code: totp(geheim, nu()) }, sessie); const herstel = (await x.json()).herstel; ok(x.status === 200 && herstel.length === 8, 'aanzetten met de juiste code geeft 8 herstelcodes');
+    const aanCode = totp(geheim, nu());
+    x = await post('/api/tfa/aan', { code: aanCode }, sessie); const herstel = (await x.json()).herstel; ok(x.status === 200 && herstel.length === 8, 'aanzetten met de juiste code geeft 8 herstelcodes');
     const login = b => fetch(B + '/api/inloggen', { method: 'POST', headers: b.cookie ? { Cookie: b.cookie } : {}, body: JSON.stringify({ gebruiker: 'job', wachtwoord: 'geheim12', ...b.body }) });
     let l = await login({}); let ld = await l.json(); ok(l.status === 401 && ld.need2fa === true, 'inloggen zonder code vraagt om de code');
     l = await login({ body: { code: '123456' } }); ok(l.status === 401 && !(await l.json()).need2fa, 'inloggen met een foute code mislukt');
-    l = await login({ body: { code: totp(geheim, nu()) } }); ok(l.status === 401, 'dezelfde code (al gebruikt bij het aanzetten) werkt niet nog eens');
+    l = await login({ body: { code: aanCode } }); ok(l.status === 401, 'dezelfde code (al gebruikt bij het aanzetten) werkt niet nog eens');
     l = await login({ body: { code: herstel[0].toUpperCase(), onthoud: true } }); const koeken = l.headers.getSetCookie().map(c => c.split(';')[0]);
     ok(l.status === 200 && koeken.length === 2, 'herstelcode werkt en onthoudt het apparaat');
     l = await login({ body: { code: herstel[0] } }); ok(l.status === 401, 'een herstelcode werkt maar één keer');
@@ -260,7 +281,7 @@ async function klaar() { for (let i = 0; i < 60; i++) { const { d } = await api(
     ok((await stuur('/api/passkey/vraag', { host: H })).d.kan === true && (await stuur('/api/passkey/vraag', { host: '192.168.1.2' })).d.kan === false, 'knop alleen voor het eigen adres');
     const goed = await antwoord(), in1 = await stuur('/api/passkey/inloggen', goed);
     ok(in1.s === 200 && /sh_sessie=/.test(in1.c), 'inloggen met passkey');
-    ok((await fetch(B + '/api/tfa', { headers: { Cookie: in1.c } })).status === 200, 'de sessie werkt');
+    ok((await fetch(B + '/api/sync/taken', { headers: { Cookie: in1.c } })).status === 200, 'de sessie werkt');
     ok((await stuur('/api/passkey/inloggen', goed)).s === 403, 'hetzelfde antwoord nog eens geweigerd');
     for (const [naam, o] of [['verkeerde sleutel', { met: ander }], ['ander adres', { origin: 'https://nep.example' }], ['ander domein', { host: 'nep.example' }], ['zonder controle', { vlag: 1 }]]) { const r = await stuur('/api/passkey/inloggen', await antwoord(o)); ok(r.s === 403 && !r.c, 'passkey geweigerd: ' + naam); }
     for (let i = 0; i < 8; i++) await stuur('/api/passkey/inloggen', {});

@@ -2,8 +2,8 @@
 /* =============================================================
  * Shield: eigen server voor rclone.
  *
- * - Serveert de pagina's uit public/ en de API onder /api/.
- * - Eigen inlogpagina, account aanmaken bij de eerste keer, sessie 30 dagen.
+ * - Serveert de app uit public/ en de API onder /api/.
+ * - Account aanmaken bij de eerste keer, sessie 30 dagen.
  * - Praat met rclone (rclone rcd, alleen binnen de container bereikbaar).
  * - Alle veiligheid zit in sync.js; de pagina toont en vraagt alleen.
  * ============================================================= */
@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { qrSvg } = require('./qr.js');
 const maakPasskeys = require('./passkey.js');
 
-const VERSIE = '1.4.0';
+const VERSIE = '2.0.0';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',
@@ -35,7 +35,7 @@ const TYPES = {
   '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
 };
 const KOPPEN = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
@@ -67,7 +67,7 @@ function maakAccount(gebruiker, wachtwoord) {
   const nieuw = { gebruiker, zout, hash: hashVan(wachtwoord, zout) };
   fs.writeFileSync(accountPad + '.tmp', JSON.stringify(nieuw), { mode: 0o600 });
   fs.renameSync(accountPad + '.tmp', accountPad);
-  account = nieuw;   // pas nu het bewaard is
+  account = nieuw;   // pas nu het bewaard is; een ander wachtwoord maakt alle sessies ongeldig
   SLEUTEL = crypto.createHmac('sha256', GEHEIM).update(account.hash).digest();
 }
 const hashVan = (ww, zout) => crypto.scryptSync(String(ww), Buffer.from(zout, 'hex'), 32).toString('hex');
@@ -156,6 +156,10 @@ function zetApparaat(req, res) {
   const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie', [res.getHeader('Set-Cookie'), `sh_apparaat=${data}.${apparaatSig(data)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APPARAAT_DAGEN * 86400}${veilig}`].flat().filter(Boolean));
 }
+function zetSessie(req, res) {
+  const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+}
 const ingelogd = req => geldigeSessie(koekjes(req).sh_sessie);
 const pogingen = new Map();   // sleutel -> tijdstippen van mislukte pogingen
 const ipVan = req => (req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.socket.remoteAddress || '?').toString();
@@ -175,7 +179,6 @@ setInterval(() => {   // oude pogingen opruimen, zodat de lijst niet blijft groe
 }, 5 * 60 * 1000).unref();
 const noteerFout = req => { for (const k of sleutelsVoor(req)) pogingen.set(k, [...(pogingen.get(k) || []), Date.now()]); };
 const wacht = ms => new Promise(r => setTimeout(r, ms));
-const OPENBAAR = new Set(['/inloggen.html', '/index.css', '/shield.css', '/favicon.ico', '/favicon.png', '/apple-touch-icon.png', '/logo.svg', '/logo-kop.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/sw.js', '/passkey-ui.js']);
 
 function stuurJson(res, code, data) {
   res.writeHead(code, { ...KOPPEN, 'Content-Type': 'application/json; charset=utf-8' });
@@ -207,7 +210,6 @@ function bestand(res, url) {
 }
 
 const eigen = {
-  'GET /api/tfa': async () => ({ aan: !!tfa }),
   'POST /api/tfa/start': async (req, q, b) => {
     if (tfa) throw fout(409, 'Tweestapsverificatie staat al aan');
     wachtendeTfa = naarBase32(crypto.randomBytes(20));
@@ -246,7 +248,8 @@ async function afhandelen(req, res) {
   const sleutel = req.method + ' ' + url.pathname;
   const isIn = ingelogd(req);
 
-  if (sleutel === 'GET /api/inloggen-versie') return stuurJson(res, 200, { app: VERSIE, registreren: !account && !accountKapot });   // openbaar: alleen het versienummer, voor onder het loginvenster
+  // openbaar: wat de inlogpagina moet weten
+  if (sleutel === 'GET /api/sessie') return stuurJson(res, 200, { app: VERSIE, ingelogd: isIn, registreren: !account && !accountKapot, kapot: accountKapot ? ACCOUNT_KAPOT : '', ...(isIn ? { gebruiker: account.gebruiker, tfa: !!tfa } : {}) });
   if (sleutel === 'POST /api/inloggen') {
     const ip = ipVan(req);
     if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
@@ -264,8 +267,7 @@ async function afhandelen(req, res) {
       if (!tweedeStapOk(b.code)) { noteerFout(req); log('Mislukte code vanaf', ip); await wacht(600); throw fout(401, 'De code klopt niet. Probeer de nieuwe code.'); }
     }
     pogingen.delete(ip);
-    const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+    zetSessie(req, res);
     if (tfa && b.onthoud === true && String(b.code || '').trim()) zetApparaat(req, res);
     log('Ingelogd vanaf', ip);
     return stuurJson(res, 200, { ok: true });
@@ -278,8 +280,7 @@ async function afhandelen(req, res) {
     if (!account) throw fout(409, 'Er is nog geen account. Maak er eerst een aan.');
     try { passkeys.inloggen(b); } catch (e) { if (!e.passkey) throw e; noteerFout(req); log('Mislukte passkey vanaf', ipVan(req)); await wacht(600); throw fout(403, e.message); }
     pogingen.delete(ipVan(req));
-    const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+    zetSessie(req, res);
     log('Ingelogd met passkey vanaf', ipVan(req));
     return stuurJson(res, 200, { ok: true });
   }
@@ -293,8 +294,7 @@ async function afhandelen(req, res) {
     if (String(b.wachtwoord || '').length < 8) throw fout(400, 'Het wachtwoord moet minstens 8 tekens hebben.');
     maakAccount(naam, b.wachtwoord);
     passkeys.wis();   // nieuw account na een reset: oude passkeys vervallen
-    const veilig = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `sh_sessie=${maakSessie()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSIE_DAGEN * 86400}${veilig}`);
+    zetSessie(req, res);
     log('Account aangemaakt');
     return stuurJson(res, 200, { ok: true });
   }
@@ -305,12 +305,21 @@ async function afhandelen(req, res) {
 
   if (!url.pathname.startsWith('/api/')) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return stuurJson(res, 405, { fout: 'Niet toegestaan' });
-    if (!isIn && !OPENBAAR.has(url.pathname)) return bestand(res, new URL('/inloggen.html', 'http://x'));   // niet ingelogd: de inlogpagina
-    return bestand(res, url);
+    return bestand(res, url);   // alleen de app zelf, zonder gegevens; alles daarvan loopt via de API hieronder
   }
   if (!isIn) return stuurJson(res, 401, { fout: 'Niet ingelogd' });
   // wijzigende verzoeken moeten van onze eigen pagina komen
   if (req.method === 'POST' && req.headers['x-sh'] !== '1') return stuurJson(res, 403, { fout: 'Niet toegestaan' });
+  if (sleutel === 'POST /api/wachtwoord') {
+    const b = await leesJson(req);
+    if (teVaak(req)) throw fout(429, 'Te veel pogingen. Probeer het over 10 minuten opnieuw.');
+    if (!gelijk(hashVan(b.huidig || '', account.zout), account.hash)) { noteerFout(req); await wacht(600); throw fout(403, 'Het huidige wachtwoord klopt niet.'); }
+    if (String(b.nieuw || '').length < 8) throw fout(400, 'Het wachtwoord moet minstens 8 tekens hebben.');
+    maakAccount(account.gebruiker, b.nieuw);
+    zetSessie(req, res);   // dit apparaat blijft ingelogd, alle andere niet
+    log('Wachtwoord gewijzigd vanaf', ipVan(req));
+    return stuurJson(res, 200, { ok: true });
+  }
   if (req.method === 'POST' && url.pathname.startsWith('/api/passkeys/')) {
     const b = await leesJson(req), actie = url.pathname.slice(14);
     try {

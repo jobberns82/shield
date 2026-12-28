@@ -2,10 +2,10 @@
 /* =============================================================
  * Shield: het synchronisatiedeel.
  *
- * rclone draait in een eigen container (rclone rcd) die alleen
- * binnen de compose bereikbaar is. Deze module praat ermee en
+ * rclone draait in dezelfde container (rclone rcd) en is alleen
+ * van binnenuit bereikbaar. Deze module praat ermee en
  * bewaakt zelf alle veiligheid, zodat de pagina niets kan omzeilen:
- *  - lokale schijven komen uit de koppelingen van de rclone-container
+ *  - lokale schijven komen uit de koppelingen van de container
  *    (/mnt/<naam>); alleen-lezen gekoppeld = nooit een doel;
  *  - een lokale schijf die leeg is, geldt als niet aangekoppeld;
  *  - een bronmap die niet bestaat, wordt geweigerd;
@@ -14,7 +14,8 @@
  *    wacht op bevestiging; rclone krijgt ook zelf --max-delete mee;
  *  - een ingeplande sync (zonder bevestiging) mag alleen met prullenbak
  *    aan, na een goede dry run van precies deze taak, en stopt zonder
- *    iets te wijzigen zodra hij meer zou verwijderen dan de limiet;
+ *    iets te wijzigen zodra hij meer zou verwijderen dan de limiet
+ *    (staat de limiet uit, dan gelden de andere eisen nog steeds);
  *  - prullenbak: wat op het doel verwijderd of overschreven wordt,
  *    gaat naar _rclone-prullenbak/<datum_tijd>/ (--backup-dir);
  *  - er loopt altijd maar één synctaak tegelijk.
@@ -41,7 +42,7 @@ const LINK_EXT = '.rclonelink';
 const ZONDER_LINKS = ['exfat', 'vfat', 'msdos', 'cifs', 'smb3'];
 const filterVoor = doel => ({ ExcludeRule: doel.zonderLinks ? [...UITSLUITEN, '*' + LINK_EXT] : UITSLUITEN });
 const STANDAARD = { transfers: 4, checkers: 8, maxWeg: 50 };
-const LOG_MAX = 50, LIJST_MAX = 500;
+const LOG_MAX = 200, LIJST_MAX = 500;
 
 const FOUTREGELS = [
   [/max.?delete|maxdelete/i, 'Gestopt door de verwijderlimiet: er zouden te veel bestanden worden verwijderd.'],
@@ -76,7 +77,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
 
   /* ---------- praten met rclone ---------- */
   async function rc(cmd, params = {}, ms = 30000) {
-    if (!aan) throw fout(503, 'Sync staat uit: RCLONE_INT_URL ontbreekt in de compose.');
+    if (!aan) throw fout(503, 'rclone is niet gekoppeld: RCLONE_INT_URL ontbreekt.');
     let r;
     try {
       r = await fetch(`${RC.url}/${cmd}`, {
@@ -165,7 +166,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
     if (aan && !dagen.length) throw fout(400, 'Kies minstens één dag voor de planning.');
     return { aan, tijd, dagen: dagen.length ? dagen : ALLE_DAGEN, actie: p.actie === 'check' ? 'check' : 'start' };   // 'check' = alleen vergelijken
   }
-  // een dry run telt alleen voor precies deze route en manier
+  // een dry run telt alleen voor precies deze route en methode
   // een geplande sync die echt uitvoert (een geplande Check wijzigt niets)
   const planSync = t => t.modus === 'sync' && t.plan.aan && t.plan.actie !== 'check';
   const proefSleutel = t => JSON.stringify([t.vanLoc, t.vanPad, t.naarLoc, t.naarPad, t.modus]);
@@ -187,7 +188,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
   function eisenGeplandeSync(t, opgeslagen) {
     if (t.prullenbak !== true) throw fout(400, 'Een geplande sync vereist de prullenbak.');
     const sleutel = proefSleutel(t);
-    if (!(opgeslagen && opgeslagen.proefOk === sleutel) && !recenteProef(sleutel)) throw fout(400, 'Voer eerst een Dry run van deze taak uit en controleer wat er wordt verwijderd. Na een wijziging van bron, doel of manier is een nieuwe Dry run nodig.');
+    if (!(opgeslagen && opgeslagen.proefOk === sleutel) && !recenteProef(sleutel)) throw fout(400, 'Voer eerst een Dry run van deze taak uit en controleer wat er wordt verwijderd. Na een wijziging van bron, doel of methode is een nieuwe Dry run nodig.');
   }
   function schoneTaak(b) {
     const t = {
@@ -197,7 +198,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       modus: b.modus === 'sync' ? 'sync' : 'copy',
       transfers: getal(b.transfers, STANDAARD.transfers, 1, 64),
       checkers: getal(b.checkers, STANDAARD.checkers, 1, 128),
-      maxWeg: getal(b.maxWeg, STANDAARD.maxWeg, 0, 1000000),
+      maxWeg: getal(b.maxWeg, STANDAARD.maxWeg, -1, 1000000),   // -1 = geen limiet, zoals --max-delete van rclone
       maxWegPct: getal(b.maxWegPct, 0, 0, 100),          // 0 = uit; anders ook een limiet in procenten van het aantal bestanden op het doel
       bwMBs: getal(b.bwMBs, 0, 0, 1000),                  // snelheidslimiet in MB/s, 0 = onbeperkt
       bwNacht: b.bwNacht === true,                        // 's nachts (23:00 tot 07:00) onbeperkt
@@ -257,11 +258,11 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
   const actief = () => run && !['klaar'].includes(run.fase);
   const runVoorClient = r => r && (({ jobid, ...rest }) => rest)(r);
 
-  async function bewaarActief() {
-    try {
-      if (run && run.fase === 'bezig' && run.jobid) await schrijfJson(actiefBestand, run);
-      else await fsp.rm(actiefBestand, { force: true });
-    } catch (e) { log('actief.json:', e.message); }
+  // Zolang er iets loopt staat dat op schijf, zodat een run na een herstart nooit stil verdwijnt.
+  let actiefRij = Promise.resolve();
+  function bewaarActief() {
+    actiefRij = actiefRij.then(() => (actief() ? schrijfJson(actiefBestand, run) : fsp.rm(actiefBestand, { force: true }))).catch(e => log('actief.json:', e.message));
+    return actiefRij;
   }
   function afronden(status, uitleg) {
     run.fase = 'klaar';
@@ -400,17 +401,16 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
         const s = await stats(jobid);
         r.weg = s.deletes || 0;
         r.over = s.transfers || 0;
-        let limiet = t.maxWeg, reden = `de limiet van ${t.maxWeg}`;
-        if (t.maxWegPct > 0) {   // ook een limiet in procenten van wat er nu op het doel staat
+        let limiet = t.maxWeg < 0 ? Infinity : t.maxWeg, reden = `de limiet van ${t.maxWeg}`;
+        if (t.maxWeg >= 0 && t.maxWegPct > 0) {   // ook een limiet in procenten van wat er nu op het doel staat
           try {
             const g = await rc('operations/size', { fs: doel, _filter: filter }, 300000);
             const pctMax = Math.floor((g.count || 0) * t.maxWegPct / 100);
             if (pctMax < limiet) { limiet = pctMax; reden = `de limiet van ${t.maxWegPct}% van ${stuks(g.count || 0)} op het doel (${pctMax})`; }
           } catch (e) { throw fout(502, 'Het aantal bestanden op het doel kon niet worden bepaald voor de procentlimiet, daarom is er niets gestart.'); }
         }
-        r.limiet = limiet;
         const over = r.weg > limiet;
-        if (over && r.gepland) return afronden('geweigerd', `De sync zou ${stuks(r.weg)} verwijderen, meer dan ${reden}. Ingeplande sync gestopt, niets gewijzigd.`);
+        if (over && r.gepland) return afronden('geweigerd', `De sync zou ${stuks(r.weg)} verwijderen, meer dan ${reden}. Geplande sync gestopt, niets gewijzigd.`);
         if (!r.gepland && r.weg > 0) {   // niets te verwijderen: niets te bevestigen. Een ingeplande sync wacht nooit op bevestiging, de limiet hierboven is dan de rem
           try { r.lijsten = await vergelijkNu(); } catch { /* lijst is extra */ }   // laat zien welke bestanden worden verwijderd (lukt het niet, dan blijft het bij het aantal)
           if (r.gestopt) return afronden('gestopt', 'Gestopt. Er is niets gewijzigd.');
@@ -425,10 +425,11 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
           if (!ja) return afronden(verlopen ? 'verlopen' : 'gestopt', verlopen ? 'Niet bevestigd binnen 15 minuten. Er is niets gewijzigd.' : 'Niet bevestigd. Er is niets gewijzigd.');
         }
         if (over) limiet = r.weg;   // bewust bevestigd boven de limiet: rclone mag precies zoveel verwijderen
-        r.maxWegNu = limiet;
+        r.maxWegNu = Number.isFinite(limiet) ? limiet : -1;
       }
 
       r.fase = 'bezig';
+      r.echt = r.soort === 'start';   // vanaf hier kan er iets gewijzigd zijn (zie herstel)
       r.gestart = Date.now();
       const config = { Transfers: t.transfers, Checkers: t.checkers };
       if (t.metadata) config.Metadata = true;
@@ -541,6 +542,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       van: label(van, t.vanPad), naar: label(naar, t.naarPad), vanSoort: van.lokaal ? 'lokaal' : van.type, naarSoort: naar.lokaal ? 'lokaal' : naar.type,
       meldGelukt: t.meldGelukt, maxWeg: t.maxWeg, maxWegPct: t.maxWegPct, prullenbak: t.prullenbak, proefSleutel: proefSleutel(t), fase: 'controle', status: 'bezig', gestart: Date.now(), stats: null, fouten: [],
     };
+    await bewaarActief();
     voerUit(run, t, van, naar);   // loopt op de achtergrond door
     return { run: runVoorClient(run) };
   }
@@ -557,18 +559,18 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
     return { ok: true };
   }
 
-  // na een herstart van deze app: een lopende rclone-taak weer volgen
-  async function herstel() {
+  // Na een herstart: rclone draait in dezelfde container en is dus ook opnieuw gestart. Een run die toen
+  // bezig was, is afgebroken; dat komt in het logboek en geeft bij een geplande run een melding.
+  function herstel() {
     const r = leesJsonBestand(actiefBestand, null);
-    if (!r || !r.jobid || r.fase !== 'bezig') return;
+    if (!r || !r.id || r.fase === 'klaar') return;
     run = r;
-    log(`Sync: lopende taak (rclone job ${r.jobid}) wordt weer gevolgd`);
-    try { await volgJob(run); eindVanJob(run); }
-    catch (e) { if (run.fase !== 'klaar') afronden('onbekend', 'Het resultaat is onbekend: ' + (e.message || e)); }
+    if (r.echt) afronden('onbekend', 'Onderbroken door een herstart. Wat al was overgezet, blijft staan. Start de taak opnieuw.');
+    else afronden('mislukt', 'Onderbroken door een herstart, voordat er iets is gewijzigd. Start de taak opnieuw.');
   }
-  if (aan) setTimeout(herstel, 3000);
+  if (aan) setImmediate(herstel);
 
-  /* ---------- plannen (alleen kopieertaken) ---------- */
+  /* ---------- plannen ---------- */
   const OPGESTART = Date.now();
   // Zo laat mag een geplande run nog starten; daarna wordt hij overgeslagen, niet ingehaald.
   //  - was de app er op het geplande moment (hij wacht dan op een andere taak): 6 uur;
@@ -632,7 +634,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
         const appWasEr = slot >= OPGESTART;
         if (nu - slot > (appWasEr ? WACHT_BEZIG : WACHT_UIT)) {   // te laat: niet inhalen
           await markeer();
-          await planLog(t, 'geweigerd', `Geplande run van ${slotTekst(slot)} overgeslagen: ${appWasEr ? 'andere taak actief' : 'app was uit'}.`);
+          await planLog(t, 'geweigerd', `Geplande run van ${slotTekst(slot)} overgeslagen: ${appWasEr ? 'er was een andere taak actief' : 'Shield draaide toen niet'}.`);
           continue;
         }
         if (actief() || startBezig) continue;   // er loopt iets: wachten tot het klaar is, de volgende controle probeert het opnieuw
@@ -660,7 +662,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
     return { mappen: (r.list || []).filter(x => x.IsDir).map(x => x.Path).filter(p => !p.split('/').pop().startsWith('.') && p.split('/').pop() !== PRULLENBAK).sort((a, b) => a.localeCompare(b, 'nl')) };
   }
 
-  /* ---------- cloudopslag beheren (voor cloud.html) ---------- */
+  /* ---------- remotes beheren ---------- */
   const RC_TOEGESTAAN = new Set(['config/providers', 'config/listremotes', 'config/get', 'config/create', 'config/update', 'config/delete', 'operations/list', 'operations/about', 'operations/size', 'core/version']);
   const TOEGESTANE_CONFIG = ['ConnectTimeout', 'Timeout', 'LowLevelRetries'];
   // alleen lezen in locaties die Shield kent (een schijf onder /mnt of een remote), nooit ergens anders in de container
@@ -803,7 +805,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       const r = run = {
         id: 'r' + (++runTeller), taakId: null, naam: 'Terugzetten uit de prullenbak', soort: 'terugzetten', modus: 'copy', gepland: false,
         van: label(plek, PRULLENBAK + '/' + map), naar: label(plek, ''), vanSoort: plek.lokaal ? 'lokaal' : plek.type, naarSoort: plek.lokaal ? 'lokaal' : plek.type,
-        fase: 'bezig', status: 'bezig', gestart: Date.now(), stats: null, fouten: [],
+        fase: 'bezig', echt: true, status: 'bezig', gestart: Date.now(), stats: null, fouten: [],
       };
       (async () => {   // loopt op de achtergrond door
         try {
@@ -827,13 +829,13 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
   // zo kan een bestand de dry run vóór een geplande sync niet omzeilen.
   async function zetReservekopieTerug(b) {
     const k = b && b.kopie;
-    if (!k || k.soort !== 'shield-reservekopie' || k.versie !== 1 || !Array.isArray(k.taken)) throw fout(400, 'Dit is geen reservekopie van Shield.');
-    if (k.taken.length > KOPIE_MAX) throw fout(400, `De reservekopie bevat meer dan ${KOPIE_MAX} taken.`);
+    if (!k || k.soort !== 'shield-reservekopie' || k.versie !== 1 || !Array.isArray(k.taken)) throw fout(400, 'Dit is geen back-up van Shield.');
+    if (k.taken.length > KOPIE_MAX) throw fout(400, `De back-up bevat meer dan ${KOPIE_MAX} taken.`);
     const nieuw = k.taken.map((x, n) => {   // eerst alles controleren, dan pas schrijven
-      if (!x || typeof x !== 'object') throw fout(400, `Taak ${n + 1} in de reservekopie is ongeldig.`);
+      if (!x || typeof x !== 'object') throw fout(400, `Taak ${n + 1} in de back-up is ongeldig.`);
       const plan = { ...(x.plan && typeof x.plan === 'object' ? x.plan : {}), aan: false };
       const t = schoneTaak({ ...x, plan });
-      if (!t.naam || !t.vanLoc || !t.naarLoc) throw fout(400, `Taak ${n + 1} in de reservekopie is onvolledig.`);
+      if (!t.naam || !t.vanLoc || !t.naarLoc) throw fout(400, `Taak ${n + 1} in de back-up is onvolledig.`);
       const id = /^t[a-z0-9]{1,30}$/.test(String(x.id || '')) ? String(x.id) : 't' + Date.now().toString(36) + n.toString(36) + Math.random().toString(36).slice(2, 6);
       return { id, ...t };
     });
@@ -869,7 +871,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
           const i = l.findIndex(x => x.id === b.id);
           if (i < 0) throw fout(404, 'Taak niet gevonden');
           l[i] = { ...l[i], ...t };
-          if (l[i].proefOk && l[i].proefOk !== proefSleutel(l[i])) delete l[i].proefOk;   // andere route of manier: nieuwe dry run nodig
+          if (l[i].proefOk && l[i].proefOk !== proefSleutel(l[i])) delete l[i].proefOk;   // andere route of methode: nieuwe dry run nodig
           if (planSync(t)) l[i].proefOk = proefSleutel(t);            // de eis hierboven is gehaald
           if (t.plan.aan) l[i].laatsteSlot = Date.now();   // alleen toekomstige momenten tellen, niet een van zojuist
           return l[i];

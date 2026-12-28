@@ -18,12 +18,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testen met een nagebootste rclone
         run: |
-          for f in app/*.js app/public/index.js test/*.js; do node --check "$f"; done
+          for f in app/*.js test/*.js app/public/theme.js app/public/sw.js app/public/passkey-ui.js; do node --check "$f"; done
+          for f in app/public/*.js; do if grep -qE '^(import|export) ' "$f"; then cp "$f" /tmp/module.mjs && node --check /tmp/module.mjs; fi; done
           rm -rf /tmp/sh-data && mkdir -p /tmp/sh-data
           FAKE_PORT=5599 node test/fake-rclone.js &
           RCLONE_INT_URL=http://127.0.0.1:5599 RCLONE_INT_USER=i RCLONE_INT_PASS=i DATA_MAP=/tmp/sh-data PORT=5580 SH_TEST=1 node app/server.js &
           sleep 2
           node test/api-test.js
+          node test/herstart-test.js
       - name: Versie lezen
         id: v
         run: echo "versie=$(tr -d ' \n' < VERSION)" >> "$GITHUB_OUTPUT"

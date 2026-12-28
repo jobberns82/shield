@@ -50,7 +50,7 @@ window.passkeyUi = function ({ app, post, klas = {} }) {
         const ww = Object.assign(el('input', klas.veld), { type: 'password', autocomplete: 'current-password', required: true });
         const dicht = Object.assign(el('button', klas.nee, 'Sluiten'), { type: 'button' }), ja = Object.assign(el('button', klas.ja, 'Passkey toevoegen'), { type: 'submit' });
         const form = el('form', '', el('h3', 'tfa-titel', 'Passkeys'),
-          el('p', 'tfa-uitleg', mag ? 'Log in met Face ID, Touch ID of de toegangscode van je apparaat, zonder wachtwoord en code. Via iCloud werkt een passkey op je iPhone en je Mac.'
+          el('p', 'tfa-uitleg', mag ? 'Log in met gezichtsherkenning, vingerafdruk of de toegangscode van je apparaat, zonder wachtwoord en code. Met een wachtwoordbeheerder werkt een passkey op al je apparaten.'
             : 'Een passkey toevoegen kan alleen als je ' + app + ' opent via het https-adres. Op dit adres log je in met je wachtwoord.'),
           rijen, ...(mag ? [el('label', 'tfa-veld', 'Wachtwoord, om een passkey toe te voegen', ww)] : []), fout, el('div', 'tfa-knoppen', dicht, ...(mag ? [ja] : [])));
         const dlg = el('dialog', 'tfa-dlg', form);

@@ -9,8 +9,8 @@ services:
     ports:
       - "5573:5572"
     volumes:
-      - ${APPDATA}/rclone-web/config:/config
-      - ${APPDATA}/rclone-web/ui:/data
-      - /mnt/Data:/mnt/Data:ro
-      - /mnt/Backup:/mnt/Backup:rslave
-      - "/srv/glassos/appdata:/mnt/AppData:ro"
+      - ./config:/config                 # rclone.conf met de remotes
+      - ./data:/data                     # account, taken, logboek en instellingen
+      # Lokale schijven en mappen: links het pad op de server, rechts /mnt/<naam>
+      - /pad/naar/bron:/mnt/Bron:ro      # :ro = alleen-lezen, kan nooit een doel zijn
+      - /pad/naar/backup:/mnt/Backup
