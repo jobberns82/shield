@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { qrSvg } = require('./qr.js');
 const maakPasskeys = require('./passkey.js');
 
-const VERSIE = '2.0.0';
+const VERSIE = '2.0.1';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',
@@ -240,7 +240,6 @@ const eigen = {
     log('Tweestapsverificatie uitgezet vanaf', ipVan(req));
     return { ok: true };
   },
-  'GET /api/versie': async () => { const i = sync.aan ? await Promise.resolve().then(() => sync.routes['GET /api/sync/info']()).catch(() => ({})) : {}; return { app: VERSIE, rclone: i.versie || null }; },
 };
 
 async function afhandelen(req, res) {

@@ -158,7 +158,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
   const getal = (v, std, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : std; };
   // planning: een kopieertaak of een sync. Een ingeplande sync heeft extra eisen (zie eisenGeplandeSync).
   const ALLE_DAGEN = [0, 1, 2, 3, 4, 5, 6];   // zondag = 0, zoals in JavaScript
-  function schoonPlan(p, modus) {
+  function schoonPlan(p) {
     p = p && typeof p === 'object' ? p : {};
     const tijd = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(p.tijd || '')) ? String(p.tijd) : '03:00';
     const dagen = Array.isArray(p.dagen) ? [...new Set(p.dagen.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : ALLE_DAGEN;
@@ -206,7 +206,7 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
       metadata: b.metadata === true,                      // eigenaar, groep en rechten meenemen
       meldGelukt: b.meldGelukt === true,                  // ook een melding als de run goed afloopt
       prullenbak: b.prullenbak !== false,
-      plan: schoonPlan(b.plan, b.modus === 'sync' ? 'sync' : 'copy'),
+      plan: schoonPlan(b.plan),
     };
     if ([t.vanPad, t.naarPad].some(p => p.split('/').includes('..'))) throw fout(400, 'Een pad mag geen ".." bevatten.');
     return t;
@@ -419,7 +419,9 @@ module.exports = function maakSync({ dataMap, log, fout, leesbaar, melden = () =
           r.limietTekst = reden;
           r.bevestigTot = Date.now() + BEVESTIG_MS;
           let verlopen = false;
-          const ja = await new Promise(res => { bevestiging = res; setTimeout(() => { verlopen = true; res(false); }, BEVESTIG_MS); });
+          let timer;
+          const ja = await new Promise(res => { bevestiging = res; timer = setTimeout(() => { verlopen = true; res(false); }, BEVESTIG_MS); });
+          clearTimeout(timer);
           bevestiging = null;
           r.lijsten = null;   // de lijst hoorde bij de bevestiging
           if (!ja) return afronden(verlopen ? 'verlopen' : 'gestopt', verlopen ? 'Niet bevestigd binnen 15 minuten. Er is niets gewijzigd.' : 'Niet bevestigd. Er is niets gewijzigd.');

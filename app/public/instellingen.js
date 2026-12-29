@@ -61,7 +61,9 @@ function over() {
   const nieuw = h('span', { class: 'soft' });
   (async () => {   // de nieuwste rclone volgt met de volgende versie van het image
     const r = await fetch('https://api.github.com/repos/rclone/rclone/releases/latest', { credentials: 'omit' }), t = r.ok && (await r.json()).tag_name;
-    if (t && staat.rclone) nieuw.textContent = t === staat.rclone ? ' (actueel)' : ` (${t} beschikbaar)`;
+    const getal = (v) => String(v).replace(/^v/, '').split(/[.-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0);
+    const nieuwer = (a, b) => { const x = getal(a), y = getal(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+    if (t && staat.rclone) nieuw.textContent = nieuwer(t, staat.rclone) ? ` (${t} beschikbaar)` : ' (actueel)';   // een nieuwere versie dan de laatste release is ook actueel
   })().catch(() => {});
   return kaart('Over', h('dl', { class: 'kv' }, h('dt', {}, 'Shield'), h('dd', {}, staat.sessie.app), h('dt', {}, 'rclone'), h('dd', {}, staat.rclone || 'Onbekend', nieuw)));
 }

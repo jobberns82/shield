@@ -1,3 +1,10 @@
+## 2.0.1 (2026-12-29)
+
+Controleronde.
+
+- Herstel: bij Instellingen onder Over meldde Shield "beschikbaar" zodra de rclone-versie anders was dan de laatste release, ook als je een nieuwere versie draait. Nu wordt het versienummer echt vergeleken.
+- Opgeruimd: de bevestigingstimer van een sync wordt netjes gestopt, een ongebruikte parameter en een oude, ongebruikte route (`/api/versie`) zijn weg.
+
 ## 2.0.0 (2026-12-28)
 
 - Nieuwe indeling, gelijk aan glassOS: menu links, dezelfde maten, marges en vlakken. Op een telefoon zit het menu achter een knop
