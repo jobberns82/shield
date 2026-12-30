@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { qrSvg } = require('./qr.js');
 const maakPasskeys = require('./passkey.js');
 
-const VERSIE = '2.0.1';
+const VERSIE = '2.0.2';
 const CFG = {
   poort: parseInt(process.env.PORT, 10) || 5572,
   data: process.env.DATA_MAP || '/data',

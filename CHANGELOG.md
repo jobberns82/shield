@@ -1,3 +1,7 @@
+## 2.0.2 (2026-12-30)
+
+- De zijbalk is iets breder (220 in plaats van 196 pixels), gelijk aan glassOS, Gate en Files.
+
 ## 2.0.1 (2026-12-29)
 
 Controleronde.
