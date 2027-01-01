@@ -41,7 +41,7 @@ function inloggen() {
   };
   const doos = s.kapot ? h('div', { class: 'glass box' }, brand(), h('p', { class: 'error' }, s.kapot))
     : h('form', { class: 'glass box', onsubmit: verstuur }, brand(), eerste ? h('p', { class: 'small soft' }, 'Maak een account aan. Het wachtwoord heeft minstens 8 tekens.') : null, gebruiker, ww, eerste ? nogmaals : null, tweede, fout, ok, eerste ? null : pas);
-  root.replaceChildren(h('div', { class: 'login' }, doos, h('div', { class: 'under' }, h('span', { class: 'small soft' }, s.app), themeSwitch())));
+  root.replaceChildren(h('div', { class: 'login' }, doos, h('div', { class: 'under' }, h('span', { class: 'small soft' }, `Shield ${s.app}`), themeSwitch())));
   if (s.kapot) return;
   if (!eerste) { passkeys.koppel(pas, { klaar: start, fout: (t) => { fout.className = 'small error'; fout.textContent = t; } }); passkeys.toon(pas); }
   gebruiker.focus();
@@ -54,8 +54,8 @@ async function schil() {
   const burger = iconButton('menu', 'Menu', () => zet(!zij.classList.contains('open')), { class: 'icon burger', 'aria-expanded': 'false' });
   const zet = (open) => { zij.classList.toggle('open', open); burger.setAttribute('aria-expanded', String(open)); };
   const uit = async () => { try { await api('api/uitloggen', {}); } catch (e) { toast(e.message, 'error'); } await start(); };
-  const zij = h('nav', { class: 'side glass', 'aria-label': 'Menu' }, h('div', { class: 'top' }, brand(), burger),
-    h('div', { class: 'items' }, links, h('div', { class: 'foot' }, themeSwitch(), h('button', { type: 'button', class: 'out', onclick: uit }, icon('logout'), h('span', {}, 'Uitloggen')))));
+  const zij = h('nav', { class: 'side', 'aria-label': 'Menu' }, h('div', { class: 'top' }, brand(), burger),
+    h('div', { class: 'items' }, links, h('div', { class: 'foot' }, themeSwitch(), h('div', { class: 'under' }, h('span', {}, `Shield ${staat.sessie.app}`), iconButton('logout', 'Uitloggen', uit)))));
   main.append(probleem, run.vak, view);
   root.replaceChildren(h('div', { class: 'shell' }, zij, main));
 

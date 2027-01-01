@@ -1,3 +1,11 @@
+## 3.0.0 (2027-01-01)
+
+- Nieuw ontwerp in de opbouw van Files: effen zijbalk, de pagina in één vlak en lijsten zonder kader.
+- Eigen kleur: het blauw van rclone, ook in het logo en de icoontjes.
+- Elke pagina is één kolom; onderdelen zijn gescheiden door een dunne lijn.
+- Overzicht: een smalle strook met laatste run, volgende run en taken, daaronder de opslag in één vak met lage rijen.
+- Versie en Uitloggen staan onderaan de zijbalk.
+
 ## 2.0.2 (2026-12-30)
 
 - De zijbalk is iets breder (220 in plaats van 196 pixels), gelijk aan glassOS, Gate en Files.

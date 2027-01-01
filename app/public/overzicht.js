@@ -26,7 +26,7 @@ export function ruimte(vakken) {
 }
 
 export function overzicht(page) {
-  const balk = h('div'), tegels = h('div', { class: 'grid tiles3' }), opslag = h('div', { class: 'grid cards' });
+  const balk = h('div'), tegels = h('div', { class: 'grid kern' }), opslag = h('div', { class: 'grid opslag' });
   page.append(head('Overzicht'), balk, tegels, opslag);
 
   const tegel = (naam, href, kleur, sterk, zacht) => h('a', { class: 'panel glass tile4', href }, h('h2', {}, naam),
