@@ -1,3 +1,7 @@
+## 3.0.1 (2027-01-01)
+
+- Neutrale achtergrond in het donkere thema
+
 ## 3.0.0 (2027-01-01)
 
 - Nieuw ontwerp in de opbouw van Files: effen zijbalk, de pagina in één vlak en lijsten zonder kader.
